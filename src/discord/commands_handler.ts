@@ -22,6 +22,7 @@ import simsHandler from "./commands/sims"
 import playerConfigurationHandler from "./commands/player_configuration"
 import statsHandler from "./commands/stats"
 import tradeHandler from "./commands/trade"
+import gotwHandler from "./commands/gotw"
 import { APIMessageComponentInteractionData } from "discord-api-types/v9"
 import { discordCommandsCounter } from "../debug/metrics"
 
@@ -60,7 +61,8 @@ const SlashCommands: CommandsHandler = {
   "playoffs": bracketHandler,
   "sims": simsHandler,
   "stats": statsHandler,
-  "trade": tradeHandler
+  "trade": tradeHandler,
+  "gotw": gotwHandler
 }
 
 
@@ -154,7 +156,8 @@ const MessageComponents: MessageComponentHandlers = {
   "season_season_selector": statsHandler,
   "weekly_stat_type_selector": statsHandler,
   "weekly_week_selector": statsHandler,
-  "weekly_season_selector": statsHandler
+  "weekly_season_selector": statsHandler,
+  "gotw_select": gotwHandler
 }
 
 export async function handleCommand(command: Command, ctx: ParameterizedContext, discordClient: DiscordClient, db: Firestore) {
@@ -218,12 +221,13 @@ export async function handleMessageComponent(interaction: MessageComponentIntera
   const isTradeInteraction =
     custom_id.startsWith("trade_vote:") ||
     custom_id.startsWith("trade_player:");
+  const isGotwInteraction = custom_id.startsWith("gotw_select:");
   const handler = isTradeInteraction
     ? tradeHandler
-    : MessageComponents[custom_id];
+    : isGotwInteraction ? gotwHandler : MessageComponents[custom_id];
   if (handler) {
     try {
-      const metricCustomId = custom_id.startsWith("trade_vote:")
+      const metricCustomId = isGotwInteraction ? "gotw_select" : custom_id.startsWith("trade_vote:")
         ? "trade_vote"
         : custom_id.startsWith("trade_player:")
           ? "trade_player"

@@ -1,8 +1,15 @@
 import MaddenDB from "../../db/madden_db";
 import { formatRecord } from "../../export/madden_league_types";
 import { Command, MessageComponentInteraction } from "../commands_handler";
-import { createMessageResponse, NoConnectedLeagueError } from "../discord_utils";
+import {
+  createMessageResponse,
+  NoConnectedLeagueError,
+  DiscordClient,
+  SnallabotTeamEmojis,
+  formatTeamMessageName,
+} from "../discord_utils";
 import LeagueSettingsDB from "../settings_db";
+import { ChannelId, MessageId } from "../settings_db";
 import {
   APIApplicationCommandInteractionDataIntegerOption,
   APIMessageStringSelectInteractionData,
@@ -12,6 +19,10 @@ import {
   RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 
+
+async function react(client: DiscordClient, channel: ChannelId, message: MessageId, emoji: SnallabotTeamEmojis) {
+  await client.reactToMessage(`${emoji}`, message, channel)
+}
 export async function getWeeklyGames(leagueId: string, week: number) {
   const [schedule, teams, standings] = await Promise.all([
     MaddenDB.getLatestWeekSchedule(leagueId, week),
@@ -19,8 +30,10 @@ export async function getWeeklyGames(leagueId: string, week: number) {
     MaddenDB.getLatestStandings(leagueId),
   ]);
 
-  const standingsMap = new Map(standings.map(standing => [standing.teamId, standing]));
-  return schedule.map(game => {
+  const standingsMap = new Map(
+    standings.map((standing) => [standing.teamId, standing]),
+  );
+  return schedule.map((game) => {
     const awayTeam = teams.getTeamForId(game.awayTeamId);
     const homeTeam = teams.getTeamForId(game.homeTeamId);
     const awayStanding = standingsMap.get(awayTeam.teamId);
@@ -57,48 +70,67 @@ export default {
     const leagueId = settings.commands.madden_league?.league_id;
     if (!leagueId) throw new NoConnectedLeagueError(command.guild_id);
 
-    const weekOption = command.data.options?.find(option => option.name === "week") as
-      APIApplicationCommandInteractionDataIntegerOption | undefined;
+    const weekOption = command.data.options?.find(
+      (option) => option.name === "week",
+    ) as APIApplicationCommandInteractionDataIntegerOption | undefined;
 
     // Without a supplied week, use the first remaining unplayed week.
-    const currentSchedule = weekOption ? undefined : await MaddenDB.getLatestSchedule(leagueId);
-    const week = weekOption?.value ?? (currentSchedule?.[0]?.weekIndex ?? -1) + 1;
+    const currentSchedule = weekOption
+      ? undefined
+      : await MaddenDB.getLatestSchedule(leagueId);
+    const week: number = Number(
+      weekOption?.value ?? (currentSchedule?.[0]?.weekIndex ?? -1) + 1,
+    );
     if (!Number.isInteger(week) || week < 1 || week > 23 || week === 22) {
-      return createMessageResponse("Invalid week. Use 1–21 or 23.", { flags: 64 });
+      return createMessageResponse("Invalid week. Use 1–21 or 23.", {
+        flags: 64,
+      });
     }
 
-    const games = (await getWeeklyGames(leagueId, week))
-      .sort((a, b) => a.scheduleId - b.scheduleId);
+    const games = (await getWeeklyGames(leagueId, week)).sort(
+      (a, b) => a.scheduleId - b.scheduleId,
+    );
     if (games.length === 0) {
-      return createMessageResponse(`No games found for Week ${week}.`, { flags: 64 });
+      return createMessageResponse(`No games found for Week ${week}.`, {
+        flags: 64,
+      });
     }
 
     const season = games[0].seasonIndex;
     const lines = games.map(gameLine);
-    // Discord string selects support at most 25 options and message content at most 2000 characters.
-    const components = [{
-      type: ComponentType.ActionRow,
-      components: [{
-        type: ComponentType.StringSelect,
-        custom_id: `gotw_select:${season}:${week}:${command.member.user.id}`,
-        placeholder: "Select the Game of the Week",
-        min_values: 1,
-        max_values: 1,
-        options: games.slice(0, 25).map((game, index) => ({
-          label: `${index + 1}. ${game.away.abbreviation} @ ${game.home.abbreviation}`,
-          description: `${game.away.record} vs ${game.home.record}`.slice(0, 100),
-          value: String(game.scheduleId),
-        })),
-      }],
-    }];
+    const gotwSelectComponents = [
+      {
+        type: ComponentType.ActionRow,
+        components: [
+          {
+            type: ComponentType.StringSelect,
+            custom_id: `gotw_select:${season}:${week}:${command.member.user.id}`,
+            placeholder: "Select the Game of the Week",
+            min_values: 1,
+            max_values: 1,
+            options: games.slice(0, 25).map((game, index) => ({
+              label: `${index + 1}. ${game.away.abbreviation} @ ${game.home.abbreviation}`,
+              description: `${game.away.record} vs ${game.home.record}`.slice(
+                0,
+                100,
+              ),
+              value: String(game.scheduleId),
+            })),
+          },
+        ],
+      },
+    ];
 
     return createMessageResponse(
-      [`# Week ${week} — Game of the Week Selection`,
+      [
+        `# Week ${week} — Game of the Week Selection`,
         ...lines,
         "",
         "Choose a matchup from the dropdown to make it Game of the Week.",
-      ].join("\n").slice(0, 2000),
-      { components, allowed_mentions: { parse: [] } },
+      ]
+        .join("\n")
+        .slice(0, 2000),
+      { components: gotwSelectComponents, allowed_mentions: { parse: [] } },
     );
   },
 
@@ -106,22 +138,29 @@ export default {
     return {
       name: "gotw",
       description: "Choose a Game of the Week from this week's matchups",
-      options: [{
-        type: ApplicationCommandOptionType.Integer,
-        name: "week",
-        description: "Week to choose from (defaults to the current week)",
-        required: false,
-        min_value: 1,
-        max_value: 23,
-      }],
+      options: [
+        {
+          type: ApplicationCommandOptionType.Integer,
+          name: "week",
+          description: "Week to choose from (defaults to the current week)",
+          required: false,
+          min_value: 1,
+          max_value: 23,
+        },
+      ],
     };
   },
-
-  async handleInteraction(interaction: MessageComponentInteraction) {
-    const [action, seasonText, weekText, ownerId] = interaction.custom_id.split(":");
+// need to store the info of who reacts to the message and also react to the message
+// // create a componet that shows who voted for who, and maybe keep time stamp
+  async handleInteraction(interaction: MessageComponentInteraction, client: DiscordClient) {
+    const [action, seasonText, weekText, ownerId] =
+      interaction.custom_id.split(":");
     if (action !== "gotw_select") throw new Error("Unknown GOTW interaction");
     if (interaction.member.user.id !== ownerId) {
-      return createMessageResponse("Only the person who ran /gotw can choose this game.", { flags: 64 });
+      return createMessageResponse(
+        "Only the person who ran /gotw can choose this game.",
+        { flags: 64 },
+      );
     }
 
     const data = interaction.data as APIMessageStringSelectInteractionData;
@@ -136,7 +175,10 @@ export default {
       return createMessageResponse("Invalid game selection.", { flags: 64 });
     }
 
-    const settings = await LeagueSettingsDB.getLeagueSettings(interaction.guild_id);
+    const settings = await LeagueSettingsDB.getLeagueSettings(
+      interaction.guild_id,
+    );
+
     const leagueId = settings.commands.madden_league?.league_id;
     if (!leagueId) throw new NoConnectedLeagueError(interaction.guild_id);
 
@@ -146,22 +188,31 @@ export default {
       MaddenDB.getLatestTeams(leagueId),
       MaddenDB.getLatestStandings(leagueId),
     ]);
-    const game = schedule.find(item => item.scheduleId === scheduleId);
-    if (!game) return createMessageResponse("That matchup is no longer available.", { flags: 64 });
+    const assignments = teams.getLatestTeamAssignments(settings.commands.teams?.assignments || {})
+
+    const game = schedule.find((item) => item.scheduleId === scheduleId);
+    if (!game)
+      return createMessageResponse("That matchup is no longer available.", {
+        flags: 64,
+      });
 
     const away = teams.getTeamForId(game.awayTeamId);
     const home = teams.getTeamForId(game.homeTeamId);
-    const standingsMap = new Map(standings.map(item => [item.teamId, item]));
-    const awayRecord = standingsMap.has(away.teamId) ? formatRecord(standingsMap.get(away.teamId)!) : "N/A";
-    const homeRecord = standingsMap.has(home.teamId) ? formatRecord(standingsMap.get(home.teamId)!) : "N/A";
-
-    // Update the original message and remove the dropdown after selection.
+    const awayUser = formatTeamMessageName(assignments?.[away.teamId]?.discord_user?.id, teams.getTeamForId(game.awayTeamId)?.userName)
+    const homeUser = formatTeamMessageName(assignments?.[home.teamId]?.discord_user?.id, teams.getTeamForId(game.homeTeamId)?.userName)
+    const standingsMap = new Map(standings.map((item) => [item.teamId, item]));
+    const awayRecord = standingsMap.has(away.teamId)
+      ? formatRecord(standingsMap.get(away.teamId)!)
+      : "N/A";
+    const homeRecord = standingsMap.has(home.teamId)
+      ? formatRecord(standingsMap.get(home.teamId)!)
+      : "N/A";
     return {
       type: InteractionResponseType.UpdateMessage,
       data: {
-        content: `# 🏆 Week ${week} — Game of the Week\n**${away.displayName} (${awayRecord}) @ ${home.displayName} (${homeRecord})**\nSelected by <@${ownerId}>.`,
+        content: `# 🏆 Week ${week} — Game of the Week\n**${awayUser} (${awayRecord}) @ ${homeUser} (${homeRecord})**\nSelected by <@${ownerId}>.`,
         components: [],
-        allowed_mentions: { parse: [] },
+        allowed_mentions: { parse: ["users"] },
       },
     };
   },
