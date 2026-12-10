@@ -241,7 +241,7 @@ async function getExportData<T>(
   session: SessionInformation,
   exportType: LeagueData,
   body: Record<string, any>,
-  retries = 5,
+  retries = 7,
   baseDelayMs = 1000
 ): Promise<T> {
   for (let attempt = 0; attempt < retries; attempt++) {
@@ -272,7 +272,7 @@ async function getExportData<T>(
       (parsed as any).error?.errorname === "ERR_TIMEOUT"
     ) {
       if (attempt < retries - 1) {
-        const delay = baseDelayMs * 2 ** attempt;
+        const delay = baseDelayMs * (2 ** attempt)
         await sleep(delay)
         continue;
       }
