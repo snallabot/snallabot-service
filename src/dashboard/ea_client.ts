@@ -242,7 +242,7 @@ async function getExportData<T>(
   exportType: LeagueData,
   body: Record<string, any>,
   retries = 7,
-  baseDelayMs = 1000
+  baseDelayMs = 1500
 ): Promise<T> {
   for (let attempt = 0; attempt < retries; attempt++) {
     const res1 = await fetch(
