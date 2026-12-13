@@ -221,13 +221,13 @@ export async function handleMessageComponent(interaction: MessageComponentIntera
   const isTradeInteraction =
     custom_id.startsWith("trade_vote:") ||
     custom_id.startsWith("trade_player:");
-  const isGotwInteraction = custom_id.startsWith("gotw_select:");
+  const isGotwInteraction = custom_id.startsWith("gotw_select:") || custom_id.startsWith("gotw_votes:") || custom_id.startsWith("gotw_page:");
   const handler = isTradeInteraction
     ? tradeHandler
     : isGotwInteraction ? gotwHandler : MessageComponents[custom_id];
   if (handler) {
     try {
-      const metricCustomId = isGotwInteraction ? "gotw_select" : custom_id.startsWith("trade_vote:")
+      const metricCustomId = isGotwInteraction ? custom_id.split(":")[0] : custom_id.startsWith("trade_vote:")
         ? "trade_vote"
         : custom_id.startsWith("trade_player:")
           ? "trade_player"
