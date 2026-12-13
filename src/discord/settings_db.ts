@@ -57,6 +57,8 @@ export type GotwSelection = {
   homeEmojiId: string;
   votes: Record<string, GotwVote>;
   announcementContent?: string;
+  awayName?: string;
+  homeName?: string;
 };
 export type GotwConfiguration = { channel: ChannelId; current?: GotwSelection };
 
