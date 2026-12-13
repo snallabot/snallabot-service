@@ -39,6 +39,96 @@ async function react(client: DiscordClient, channel: ChannelId, message: Message
   await client.reactToMessage(encodeURIComponent(`${match[1]}:${match[2]}`), message, channel);
 }
 
+type VoteFilter = "all" | "away" | "home";
+const VOTES_PER_PAGE = 15;
+
+function voteCounts(selection: GotwSelection) {
+  const votes = Object.values(selection.votes || {});
+  return {
+    away: votes.filter(v => v.teamId === selection.awayTeamId).length,
+    home: votes.filter(v => v.teamId === selection.homeTeamId).length,
+  };
+}
+
+function announcement(selection: GotwSelection) {
+  const counts = voteCounts(selection);
+  return `${selection.announcementContent || `# 🏆 Week ${selection.week} — Game of the Week`}
+\n**📊 Live votes**
+${selection.awayName || "Away"}: **${counts.away}**
+${selection.homeName || "Home"}: **${counts.home}**
+**Total:** ${counts.away + counts.home}`;
+}
+
+function voteDropdown(messageId: string) {
+  return [{
+    type: ComponentType.ActionRow,
+    components: [{
+      type: ComponentType.StringSelect,
+      custom_id: `gotw_votes:${messageId}`,
+      placeholder: "See who voted and when",
+      min_values: 1,
+      max_values: 1,
+      options: [
+        { label: "All votes", value: "all", description: "View voters from both teams" },
+        { label: "Away votes", value: "away", description: "View voters for the away team" },
+        { label: "Home votes", value: "home", description: "View voters for the home team" },
+      ],
+    }],
+  }];
+}
+
+function details(selection: GotwSelection, filter: VoteFilter, requestedPage: number) {
+  const votes = Object.entries(selection.votes || {})
+    .filter(([, vote]) => filter === "all" ||
+      vote.teamId === (filter === "away" ? selection.awayTeamId : selection.homeTeamId))
+    .sort((a, b) => a[1].reactedAt - b[1].reactedAt);
+  const totalPages = Math.max(1, Math.ceil(votes.length / VOTES_PER_PAGE));
+  const page = Math.min(Math.max(requestedPage, 0), totalPages - 1);
+  const lines = votes.slice(page * VOTES_PER_PAGE, (page + 1) * VOTES_PER_PAGE)
+    .map(([userId, vote], i) => {
+      const unix = Math.floor(vote.reactedAt / 1000);
+      const team = vote.teamId === selection.awayTeamId
+        ? (selection.awayName || "Away") : (selection.homeName || "Home");
+      return `${page * VOTES_PER_PAGE + i + 1}. <@${userId}> — **${team}** — <t:${unix}:f> (<t:${unix}:R>)`;
+    });
+  const buttons = [{
+    type: ComponentType.ActionRow,
+    components: [
+      {
+        type: ComponentType.Button, style: 2, label: "Previous",
+        custom_id: `gotw_page:${selection.message.id}:${filter}:${page - 1}`,
+        disabled: page === 0,
+      },
+      {
+        type: ComponentType.Button, style: 2, label: "Next",
+        custom_id: `gotw_page:${selection.message.id}:${filter}:${page + 1}`,
+        disabled: page >= totalPages - 1,
+      },
+    ],
+  }];
+  return {
+    content: [
+      `**GOTW votes — ${filter.toUpperCase()}** (Page ${page + 1}/${totalPages})`,
+      ...(lines.length ? lines : ["No votes yet."]),
+      `\n**${votes.length} voter(s)** in this view. Times shown in your Discord timezone.`,
+    ].join("\n"),
+    components: buttons,
+    allowed_mentions: { parse: [] },
+  };
+}
+
+// Serialize announcement refreshes within this process to reduce stale scoreboard updates.
+const refreshes = new Map<string, Promise<void>>();
+function queueRefresh(guildId: string, refresh: () => Promise<void>) {
+  const previous = refreshes.get(guildId) || Promise.resolve();
+  const next = previous.catch(() => {}).then(refresh);
+  refreshes.set(guildId, next);
+  void next.finally(() => {
+    if (refreshes.get(guildId) === next) refreshes.delete(guildId);
+  }).catch(() => {});
+  return next;
+}
+
 // Handles both add and remove gateway events, scoped to the published GOTW message.
 export async function trackGotwReaction(
   guildId: string,
@@ -47,6 +137,7 @@ export async function trackGotwReaction(
   userId: string,
   reactionEmojiId: string | undefined,
   added: boolean,
+  client: DiscordClient,
 ) {
   if (!reactionEmojiId) return;
   const gotw = (await LeagueSettingsDB.getLeagueSettings(guildId)).commands.gotw;
@@ -56,7 +147,17 @@ export async function trackGotwReaction(
     ? current.awayTeamId
     : reactionEmojiId === current.homeEmojiId ? current.homeTeamId : undefined;
   if (teamId === undefined) return;
-  await LeagueSettingsDB.recordGotwReaction(guildId, messageId, userId, teamId, added);
+  const changed = await LeagueSettingsDB.recordGotwReaction(guildId, messageId, userId, teamId, added);
+  if (!changed) return;
+  await queueRefresh(guildId, async () => {
+    const latest = (await LeagueSettingsDB.getLeagueSettings(guildId)).commands.gotw?.current;
+    if (!latest || latest.message.id !== messageId) return;
+    await client.editComponentMessage(latest.channel, latest.message, {
+      content: announcement(latest),
+      components: voteDropdown(latest.message.id),
+      allowed_mentions: { parse: [] },
+    });
+  });
 }
 
 export async function getWeeklyGames(leagueId: string, week: number) {
@@ -218,6 +319,35 @@ export default {
   async handleInteraction(interaction: MessageComponentInteraction, client: DiscordClient) {
     const [action, seasonText, weekText, ownerId] =
       interaction.custom_id.split(":");
+    if (action === "gotw_votes" || action === "gotw_page") {
+      const selection = (await LeagueSettingsDB.getLeagueSettings(interaction.guild_id)).commands.gotw?.current;
+      const expectedMessage = seasonText;
+      if (!selection || selection.message.id !== expectedMessage) {
+        return createMessageResponse("This GOTW vote is no longer active.", { flags: 64 });
+      }
+      let filter: VoteFilter;
+      let page = 0;
+      if (action === "gotw_votes") {
+        const value = (interaction.data as APIMessageStringSelectInteractionData).values?.[0];
+        if (value !== "all" && value !== "away" && value !== "home") {
+          return createMessageResponse("Invalid vote filter.", { flags: 64 });
+        }
+        filter = value;
+      } else {
+        if (weekText !== "all" && weekText !== "away" && weekText !== "home") {
+          return createMessageResponse("Invalid vote filter.", { flags: 64 });
+        }
+        filter = weekText;
+        page = Number(ownerId);
+        if (!Number.isSafeInteger(page) || page < 0) {
+          return createMessageResponse("Invalid page.", { flags: 64 });
+        }
+      }
+      const data = details(selection, filter, page);
+      return action === "gotw_votes"
+        ? createMessageResponse(data.content, { flags: 64, components: data.components, allowed_mentions: data.allowed_mentions })
+        : { type: InteractionResponseType.UpdateMessage, data };
+    }
     if (action !== "gotw_select") throw new Error("Unknown GOTW interaction");
     if (interaction.member.user.id !== ownerId) {
       return createMessageResponse(
@@ -284,10 +414,15 @@ React with your team's logo below to vote! One vote per user; changing sides rep
     const message = await client.createMessage(channel, content, ["users"]);
     const selection: GotwSelection = {
       channel, message, seasonIndex: season, week, scheduleId,
+      announcementContent: content, awayName: away.displayName, homeName: home.displayName,
       awayTeamId: away.teamId, homeTeamId: home.teamId,
       awayEmojiId, homeEmojiId, votes: {},
     };
     await LeagueSettingsDB.setGotwSelection(interaction.guild_id, selection);
+    await client.editComponentMessage(channel, message, {
+      content: announcement(selection), components: voteDropdown(message.id),
+      allowed_mentions: { parse: [] },
+    });
     try {
       await react(client, channel, message, away.abbrName);
       await react(client, channel, message, home.abbrName);
