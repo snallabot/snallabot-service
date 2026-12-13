@@ -56,6 +56,9 @@ export type GotwSelection = {
   awayEmojiId: string;
   homeEmojiId: string;
   votes: Record<string, GotwVote>;
+  announcementContent?: string;
+  awayName?: string;
+  homeName?: string;
 };
 export type GotwConfiguration = { channel: ChannelId; current?: GotwSelection };
 
@@ -103,7 +106,7 @@ interface LeagueSettingsDB {
   configureTrade(guildId: string, tradeConfiguration: TradeConfiguration): Promise<void>,
   configureGotw(guildId: string, channel: ChannelId): Promise<void>,
   setGotwSelection(guildId: string, selection: GotwSelection): Promise<void>,
-  recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean): Promise<void>
+  recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean): Promise<boolean>
 }
 
 export function createWeekKey(season: number, week: number) {
@@ -299,19 +302,23 @@ const LeagueSettingsDB: LeagueSettingsDB = {
       commands: { gotw: { current: selection } },
     }, { merge: true });
   },
-  async recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean) {
+  async recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean): Promise<boolean> {
     const ref = db.collection("league_settings").doc(guildId);
-    await db.runTransaction(async transaction => {
+    return db.runTransaction(async transaction => {
       const snapshot = await transaction.get(ref);
       const selected = (snapshot.data() as LeagueSettings | undefined)?.commands?.gotw?.current;
-      if (!selected || selected.message.id !== messageId) return;
+      if (!selected || selected.message.id !== messageId) return false;
       const current = selected.votes?.[userId];
       const path = `commands.gotw.current.votes.${userId}`;
       if (added) {
+        if (current?.teamId === teamId) return false;
         transaction.update(ref, { [path]: { teamId, reactedAt: Date.now() } });
+        return true;
       } else if (current?.teamId === teamId) {
         transaction.update(ref, { [path]: FieldValue.delete() });
+        return true;
       }
+      return false;
     });
   },
   async configureTrade(guildId: string, configuration: TradeConfiguration) {

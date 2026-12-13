@@ -242,7 +242,7 @@ discordClient.on("messageReactionAdd", async (msg, reactor, reaction) => {
     return
   }
   try {
-    await trackGotwReaction(guild, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, true)
+    await trackGotwReaction(guild, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, true, prodClient)
   } catch (error) {
     console.error("Could not track GOTW reaction", error)
   }
@@ -273,7 +273,7 @@ discordClient.on("messageReactionAdd", async (msg, reactor, reaction) => {
 discordClient.on("messageReactionRemove", async (msg, reactor, reaction) => {
   if (reactor.id === prodClient.getBotUser().id || !msg.guildID) return
   try {
-    await trackGotwReaction(msg.guildID, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, false)
+    await trackGotwReaction(msg.guildID, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, false, prodClient)
   } catch (error) {
     console.error("Could not remove GOTW reaction vote", error)
   }
