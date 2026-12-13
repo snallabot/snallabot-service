@@ -6,12 +6,16 @@ import {
   NoConnectedLeagueError,
   DiscordClient,
   SnallabotTeamEmojis,
+  formatTeamEmoji,
   formatTeamMessageName,
 } from "../discord_utils";
 import LeagueSettingsDB from "../settings_db";
-import { ChannelId, MessageId } from "../settings_db";
+import { ChannelId, MessageId, DiscordIdType, GotwSelection } from "../settings_db";
 import {
   APIApplicationCommandInteractionDataIntegerOption,
+  APIApplicationCommandInteractionDataChannelOption,
+  APIApplicationCommandInteractionDataSubcommandOption,
+  ChannelType,
   APIMessageStringSelectInteractionData,
   ApplicationCommandOptionType,
   ComponentType,
@@ -20,9 +24,42 @@ import {
 } from "discord-api-types/v10";
 
 
-async function react(client: DiscordClient, channel: ChannelId, message: MessageId, emoji: SnallabotTeamEmojis) {
-  await client.reactToMessage(`${emoji}`, message, channel)
+// Discord's reaction REST endpoints expect name:id for custom emojis, URL encoded.
+function emojiId(abbreviation: string): string {
+  const emoji = SnallabotTeamEmojis[abbreviation.toUpperCase() as keyof typeof SnallabotTeamEmojis];
+  const match = emoji?.match(/^<a?:[^:]+:(\\d+)>$/);
+  if (!match) throw new Error(`No team reaction emoji available for ${abbreviation}`);
+  return match[1];
 }
+
+async function react(client: DiscordClient, channel: ChannelId, message: MessageId, abbreviation: string) {
+  const emoji = SnallabotTeamEmojis[abbreviation.toUpperCase() as keyof typeof SnallabotTeamEmojis];
+  if (!emoji) throw new Error(`Missing emoji for ${abbreviation}`);
+  const match = emoji.match(/^<a?:([^:]+):(\\d+)>$/);
+  if (!match) throw new Error(`Invalid emoji for ${abbreviation}`);
+  await client.reactToMessage(encodeURIComponent(`${match[1]}:${match[2]}`), message, channel);
+}
+
+// Handles both add and remove gateway events, scoped to the published GOTW message.
+export async function trackGotwReaction(
+  guildId: string,
+  channelId: string,
+  messageId: string,
+  userId: string,
+  reactionEmojiId: string | undefined,
+  added: boolean,
+) {
+  if (!reactionEmojiId) return;
+  const gotw = (await LeagueSettingsDB.getLeagueSettings(guildId)).commands.gotw;
+  const current = gotw?.current;
+  if (!current || current.channel.id !== channelId || current.message.id !== messageId) return;
+  const teamId = reactionEmojiId === current.awayEmojiId
+    ? current.awayTeamId
+    : reactionEmojiId === current.homeEmojiId ? current.homeTeamId : undefined;
+  if (teamId === undefined) return;
+  await LeagueSettingsDB.recordGotwReaction(guildId, messageId, userId, teamId, added);
+}
+
 export async function getWeeklyGames(leagueId: string, week: number) {
   const [schedule, teams, standings] = await Promise.all([
     MaddenDB.getLatestWeekSchedule(leagueId, week),
@@ -67,10 +104,24 @@ function gameLine(game: WeeklyGame, index: number) {
 export default {
   async handleCommand(command: Command) {
     const settings = await LeagueSettingsDB.getLeagueSettings(command.guild_id);
+    const subcommand = command.data.options?.[0] as APIApplicationCommandInteractionDataSubcommandOption | undefined;
+    if (subcommand?.name === "configure") {
+      const option = subcommand.options?.find(opt => opt.name === "channel") as APIApplicationCommandInteractionDataChannelOption | undefined;
+      if (!option?.value) return createMessageResponse("Choose a channel for GOTW announcements.", { flags: 64 });
+      const channel: ChannelId = { id: option.value, id_type: DiscordIdType.CHANNEL };
+      await LeagueSettingsDB.configureGotw(command.guild_id, channel);
+      return createMessageResponse(`GOTW announcements will be sent to <#${channel.id}>.`);
+    }
+    if (subcommand?.name !== "select") {
+      return createMessageResponse("Use /gotw select or /gotw configure.", { flags: 64 });
+    }
     const leagueId = settings.commands.madden_league?.league_id;
     if (!leagueId) throw new NoConnectedLeagueError(command.guild_id);
+    if (!settings.commands.gotw?.channel) {
+      return createMessageResponse("Run /gotw configure first to choose the announcement channel.", { flags: 64 });
+    }
 
-    const weekOption = command.data.options?.find(
+    const weekOption = subcommand.options?.find(
       (option) => option.name === "week",
     ) as APIApplicationCommandInteractionDataIntegerOption | undefined;
 
@@ -78,9 +129,7 @@ export default {
     const currentSchedule = weekOption
       ? undefined
       : await MaddenDB.getLatestSchedule(leagueId);
-    const week: number = Number(
-      weekOption?.value ?? (currentSchedule?.[0]?.weekIndex ?? -1) + 1,
-    );
+    const week: number = Number(weekOption?.value ?? ((currentSchedule?.[0]?.weekIndex ?? -1) + 1));
     if (!Number.isInteger(week) || week < 1 || week > 23 || week === 22) {
       return createMessageResponse("Invalid week. Use 1–21 or 23.", {
         flags: 64,
@@ -140,12 +189,29 @@ export default {
       description: "Choose a Game of the Week from this week's matchups",
       options: [
         {
-          type: ApplicationCommandOptionType.Integer,
-          name: "week",
-          description: "Week to choose from (defaults to the current week)",
-          required: false,
-          min_value: 1,
-          max_value: 23,
+          type: ApplicationCommandOptionType.Subcommand,
+          name: "configure",
+          description: "Set the channel where GOTW matchups and votes are posted",
+          options: [{
+            type: ApplicationCommandOptionType.Channel,
+            name: "channel",
+            description: "Channel for GOTW announcements",
+            channel_types: [ChannelType.GuildText],
+            required: true,
+          }],
+        },
+        {
+          type: ApplicationCommandOptionType.Subcommand,
+          name: "select",
+          description: "Select the Game of the Week",
+          options: [{
+            type: ApplicationCommandOptionType.Integer,
+            name: "week",
+            description: "Week to choose from (defaults to the current week)",
+            required: false,
+            min_value: 1,
+            max_value: 23,
+          }],
         },
       ],
     };
@@ -207,10 +273,34 @@ export default {
     const homeRecord = standingsMap.has(home.teamId)
       ? formatRecord(standingsMap.get(home.teamId)!)
       : "N/A";
+    const channel = settings.commands.gotw?.channel;
+    if (!channel) return createMessageResponse("Run /gotw configure first.", { flags: 64 });
+
+    const awayEmojiId = emojiId(away.abbrName);
+    const homeEmojiId = emojiId(home.abbrName);
+    const content = `# 🏆 Week ${week} — Game of the Week
+${formatTeamEmoji(undefined, away.abbrName)} **${away.displayName}** (${awayRecord}) — ${awayUser}
+**vs**
+${formatTeamEmoji(undefined, home.abbrName)} **${home.displayName}** (${homeRecord}) — ${homeUser}
+React with your team's logo below to vote! One vote per user; changing sides replaces your vote.`;
+    // Only announce once the user has selected a valid matchup.
+    const message = await client.createMessage(channel, content, ["users"]);
+    const selection: GotwSelection = {
+      channel, message, seasonIndex: season, week, scheduleId,
+      awayTeamId: away.teamId, homeTeamId: home.teamId,
+      awayEmojiId, homeEmojiId, votes: {},
+    };
+    await LeagueSettingsDB.setGotwSelection(interaction.guild_id, selection);
+    try {
+      await react(client, channel, message, away.abbrName);
+      await react(client, channel, message, home.abbrName);
+    } catch (error) {
+      console.error("GOTW posted but reactions could not be added", error);
+    }
     return {
       type: InteractionResponseType.UpdateMessage,
       data: {
-        content: `# 🏆 Week ${week} — Game of the Week\n**${awayUser} (${awayRecord}) @ ${homeUser} (${homeRecord})**\nSelected by <@${ownerId}>.`,
+        content: `🏆 GOTW selected and posted in <#${channel.id}>: **${away.displayName} @ ${home.displayName}**.`,
         components: [],
         allowed_mentions: { parse: ["users"] },
       },
