@@ -6,7 +6,6 @@ import {
   NoConnectedLeagueError,
   DiscordClient,
   SnallabotTeamEmojis,
-  formatTeamEmoji,
   formatTeamMessageName,
 } from "../discord_utils";
 import LeagueSettingsDB from "../settings_db";
@@ -27,7 +26,7 @@ import {
 // Discord's reaction REST endpoints expect name:id for custom emojis, URL encoded.
 function emojiId(abbreviation: string): string {
   const emoji = SnallabotTeamEmojis[abbreviation.toUpperCase() as keyof typeof SnallabotTeamEmojis];
-  const match = emoji?.match(/^<a?:[^:]+:(\\d+)>$/);
+  const match = emoji?.match(/^<a?:[^:]+:(\d+)>$/);
   if (!match) throw new Error(`No team reaction emoji available for ${abbreviation}`);
   return match[1];
 }
@@ -35,7 +34,7 @@ function emojiId(abbreviation: string): string {
 async function react(client: DiscordClient, channel: ChannelId, message: MessageId, abbreviation: string) {
   const emoji = SnallabotTeamEmojis[abbreviation.toUpperCase() as keyof typeof SnallabotTeamEmojis];
   if (!emoji) throw new Error(`Missing emoji for ${abbreviation}`);
-  const match = emoji.match(/^<a?:([^:]+):(\\d+)>$/);
+  const match = emoji.match(/^<a?:([^:]+):(\d+)>$/);
   if (!match) throw new Error(`Invalid emoji for ${abbreviation}`);
   await client.reactToMessage(encodeURIComponent(`${match[1]}:${match[2]}`), message, channel);
 }
@@ -216,8 +215,6 @@ export default {
       ],
     };
   },
-// need to store the info of who reacts to the message and also react to the message
-// // create a componet that shows who voted for who, and maybe keep time stamp
   async handleInteraction(interaction: MessageComponentInteraction, client: DiscordClient) {
     const [action, seasonText, weekText, ownerId] =
       interaction.custom_id.split(":");
@@ -279,9 +276,9 @@ export default {
     const awayEmojiId = emojiId(away.abbrName);
     const homeEmojiId = emojiId(home.abbrName);
     const content = `# 🏆 Week ${week} — Game of the Week
-${formatTeamEmoji(undefined, away.abbrName)} **${away.displayName}** (${awayRecord}) — ${awayUser}
+${SnallabotTeamEmojis[away.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${away.displayName}** (${awayRecord}) — ${awayUser}
 **vs**
-${formatTeamEmoji(undefined, home.abbrName)} **${home.displayName}** (${homeRecord}) — ${homeUser}
+${SnallabotTeamEmojis[home.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${home.displayName}** (${homeRecord}) — ${homeUser}
 React with your team's logo below to vote! One vote per user; changing sides replaces your vote.`;
     // Only announce once the user has selected a valid matchup.
     const message = await client.createMessage(channel, content, ["users"]);
