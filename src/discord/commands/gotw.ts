@@ -276,10 +276,9 @@ export default {
     const awayEmojiId = emojiId(away.abbrName);
     const homeEmojiId = emojiId(home.abbrName);
     const content = `# 🏆 Week ${week} — Game of the Week
-${SnallabotTeamEmojis[away.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${away.displayName}** (${awayRecord}) — ${awayUser}
+### ${SnallabotTeamEmojis[away.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${away.displayName}** (${awayRecord}) — ${awayUser}
 **vs**
-${SnallabotTeamEmojis[home.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${home.displayName}** (${homeRecord}) — ${homeUser}
-React with your team's logo below to vote! One vote per user; changing sides replaces your vote.`;
+### ${SnallabotTeamEmojis[home.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${home.displayName}** (${homeRecord}) — ${homeUser}`;
     // Only announce once the user has selected a valid matchup.
     const message = await client.createMessage(channel, content, ["users"]);
     const selection: GotwSelection = {
