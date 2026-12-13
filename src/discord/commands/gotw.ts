@@ -23,7 +23,6 @@ import {
 } from "discord-api-types/v10";
 
 
-// Discord's reaction REST endpoints expect name:id for custom emojis, URL encoded.
 function emojiId(abbreviation: string): string {
   const emoji = SnallabotTeamEmojis[abbreviation.toUpperCase() as keyof typeof SnallabotTeamEmojis];
   const match = emoji?.match(/^<a?:[^:]+:(\d+)>$/);
@@ -117,7 +116,7 @@ function details(selection: GotwSelection, filter: VoteFilter, requestedPage: nu
   };
 }
 
-// Serialize announcement refreshes within this process to reduce stale scoreboard updates.
+// * Serialize announcement refreshes within this process to reduce stale scoreboard updates.
 const refreshes = new Map<string, Promise<void>>();
 function queueRefresh(guildId: string, refresh: () => Promise<void>) {
   const previous = refreshes.get(guildId) || Promise.resolve();
@@ -129,7 +128,7 @@ function queueRefresh(guildId: string, refresh: () => Promise<void>) {
   return next;
 }
 
-// Handles both add and remove gateway events, scoped to the published GOTW message.
+// * Handles both add and remove gateway events, scoped to the published GOTW message.
 export async function trackGotwReaction(
   guildId: string,
   channelId: string,
@@ -375,7 +374,7 @@ export default {
     const leagueId = settings.commands.madden_league?.league_id;
     if (!leagueId) throw new NoConnectedLeagueError(interaction.guild_id);
 
-    // Re-fetch from the same season and week rather than trusting a client-supplied ID.
+    //  * Refetch from the same season and week
     const [schedule, teams, standings] = await Promise.all([
       MaddenDB.getWeekScheduleForSeason(leagueId, week, season),
       MaddenDB.getLatestTeams(leagueId),
@@ -409,7 +408,7 @@ export default {
 ### ${SnallabotTeamEmojis[away.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${away.displayName}** (${awayRecord}) — ${awayUser}
 **vs**
 ### ${SnallabotTeamEmojis[home.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${home.displayName}** (${homeRecord}) — ${homeUser}`;
-    // Only announce once the user has selected a valid matchup.
+  
     const message = await client.createMessage(channel, content, ["users"]);
     const selection: GotwSelection = {
       channel, message, seasonIndex: season, week, scheduleId,
