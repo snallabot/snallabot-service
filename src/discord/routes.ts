@@ -9,6 +9,7 @@ import { ConfirmedSimV2, MaddenBroadcastEvent } from "../db/events"
 import { Client } from "oceanic.js"
 import LeagueSettingsDB, { DiscordIdType, LeagueSettings, TeamAssignments, createWeekKey } from "./settings_db"
 import { fetchTeamsMessage } from "./commands/teams"
+import { trackGotwReaction } from "./commands/gotw"
 import createNotifier from "./notifier"
 import MaddenClient from "../db/madden_db"
 import MaddenDB from "../db/madden_db"
@@ -223,6 +224,7 @@ discordClient.on("guildMemberUpdate", async (member, old) => {
   }
 });
 
+
 const validReactions = ["🏆", "⏭️"];
 
 function getRandomInt(max: number) {
@@ -238,6 +240,11 @@ discordClient.on("messageReactionAdd", async (msg, reactor, reaction) => {
   const guild = msg.guildID
   if (!guild) {
     return
+  }
+  try {
+    await trackGotwReaction(guild, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, true, prodClient)
+  } catch (error) {
+    console.error("Could not track GOTW reaction", error)
   }
   if (!validReactions.includes(reaction.emoji.name)) {
     return
@@ -262,6 +269,14 @@ discordClient.on("messageReactionAdd", async (msg, reactor, reaction) => {
       }
     }))
   }))
+})
+discordClient.on("messageReactionRemove", async (msg, reactor, reaction) => {
+  if (reactor.id === prodClient.getBotUser().id || !msg.guildID) return
+  try {
+    await trackGotwReaction(msg.guildID, msg.channelID, msg.id, reactor.id, reaction.emoji.id ?? undefined, false, prodClient)
+  } catch (error) {
+    console.error("Could not remove GOTW reaction vote", error)
+  }
 })
 if (process.env.NO_CLIENT !== "true") {
   discordClient.connect()
