@@ -3,9 +3,10 @@ import db from "./mongo_db"
 import EventDB, { EventNotifier, SnallabotEvent, StoredEvent, notifiers } from "./events_db"
 import { DefensiveStats, GameResult, KickingStats, MADDEN_SEASON, MaddenGame, POSITION_GROUP, PassingStats, Player, PuntingStats, ReceivingStats, RushingStats, Standing, Team, TeamStats, dLinePositions, dbPositions, oLinePositions } from "../export/madden_league_types"
 import { maddenDBRequestsCounter, maddenEventsDistribution } from "../debug/metrics"
-import { ExportStatus, GameStats, MaddenDB, MaddenEvents, PlayerListIndex, PlayerListQuery, PlayerStatEvents, PlayerStatType, PlayerStatTypes, PlayerStats, TeamList, createPlayerKey, createTeamList, createRetiredPlayerCheck, deduplicatePlayerStats, deduplicatePlayers, deduplicateSchedule, deduplicateStats, findLatestScheduleId } from "./madden_db"
+import { ExportStatus, GameStats, MaddenDB, MaddenEvents, PlayerListIndex, PlayerListQuery, PlayerStatEvents, PlayerStatType, PlayerStatTypes, PlayerStats, createPlayerKey, createRetiredPlayerCheck, deduplicatePlayerStats, deduplicatePlayers, deduplicateSchedule, deduplicateStats, findLatestScheduleId } from "./madden_db"
 import { CachedUpdatingView, StorageBackedCachedView, View } from "./view"
 import { DB, DBs } from "../config"
+import { TeamList, createTeamList } from "./teams"
 
 type HistoryUpdate<ValueType> = { oldValue?: ValueType, newValue?: ValueType }
 type History = { [key: string]: HistoryUpdate<any> }
@@ -672,7 +673,7 @@ const MaddenDB: MaddenDB = {
       weekToQuery = playedGames.length === 0 ? 0 : Math.max(...playedGames.map(game => game.weekIndex));
     }
     const statDocs = await db.collection(statType).find({ leagueId, seasonIndex: seasonToQuery, weekIndex: weekToQuery, stageIndex: 1 }).toArray()
-    const finalStats = await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer)
+    const finalStats = await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer, (id) => playerListIndex.createView(id))
     return { seasonIndex: seasonToQuery, weekIndex: weekToQuery, stats: finalStats }
   },
 
@@ -680,7 +681,7 @@ const MaddenDB: MaddenDB = {
     const seasonIndex = await seasonView.createView(leagueId)
     const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
     const statDocs = await db.collection(statType).find({ leagueId, seasonIndex: seasonToQuery, stageIndex: 1 }).toArray()
-    return await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer)
+    return await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer, (id) => playerListIndex.createView(id))
   }
 }
 

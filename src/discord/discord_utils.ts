@@ -4,12 +4,13 @@ import { APIApplicationCommand, APIChannel, APIEmoji, APIGuild, APIGuildMember, 
 import { CategoryId, ChannelId, DiscordIdType, MessageId, RoleId, UserId } from "./settings_db"
 import { createDashboard } from "./commands/dashboard"
 import { GameResult, MADDEN_SEASON, MaddenGame, Team, getMessageForWeek, Standing, formatRecord, DevTrait } from "../export/madden_league_types"
-import MaddenDB, { TeamList } from "../db/madden_db"
+import MaddenDB from "../db/madden_db"
 import { LeagueLogos } from "../db/view"
 import EventDB from "../db/events_db"
 import { ConfirmedSimV2, SimResult } from "../db/events"
 import { SnallabotError } from "../errors"
 import { discordOutgoingRequestsCounter } from "../debug/metrics"
+import type { TeamList } from "../db/teams"
 
 export enum CommandMode {
   INSTALL = "INSTALL",
@@ -78,6 +79,7 @@ export interface DiscordClient {
   createMessage(channel: ChannelId, content: string, allowedMentions: string[]): Promise<MessageId>,
   createComponentMessage(channel: ChannelId, body: { [key: string]: any }): Promise<MessageId>,
   editMessage(channel: ChannelId, messageId: MessageId, content: string, allowedMentions: string[]): Promise<void>,
+  editComponentMessage(channel: ChannelId, messageId: MessageId, body: { [key: string]: any }): Promise<void>,
   deleteMessage(channel: ChannelId, messageId: MessageId): Promise<void>,
   createChannel(guild_id: string, channelName: string, category: CategoryId, privateUsers?: UserId[], privateRoles?: RoleId[]): Promise<ChannelId>,
   deleteChannel(channelId: ChannelId): Promise<void>,
@@ -89,6 +91,7 @@ export interface DiscordClient {
   checkMessageExists(channel: ChannelId, messageId: MessageId): Promise<boolean>,
   getUsers(guild_id: string): Promise<APIGuildMember[]>,
   getGuildInformation(guild_id: string): Promise<APIGuild>,
+  getGuildEmojis(guildId: string): Promise<APIEmoji[]>,
   uploadEmoji(imageData: string, name: string, guildId: string): Promise<APIEmoji>,
   deleteEmoji(emojiId: string, guildId: string): Promise<void>,
   getBotUser(): UserId,
@@ -305,6 +308,12 @@ export function createClient(settings: DiscordSettings): DiscordClient {
         }
         throw e
       }
+    },
+    editComponentMessage: async (channel: ChannelId, messageId: MessageId, body: { [key: string]: any }): Promise<void> => {
+      await sendDiscordRequest(`channels/${channel.id}/messages/${messageId.id}`, {
+        method: "PATCH",
+        body
+      })
     },
     deleteMessage: async (channel: ChannelId, messageId: MessageId): Promise<void> => {
       try {
@@ -542,6 +551,12 @@ export function createClient(settings: DiscordSettings): DiscordClient {
       })
       const guildInfo = (await guildInfoRes.json()) as APIGuild
       return guildInfo
+    },
+    getGuildEmojis: async function(guildId: string) {
+      const emojisRes = await sendDiscordRequest(`guilds/${guildId}/emojis`, {
+        method: "GET"
+      })
+      return (await emojisRes.json()) as APIEmoji[]
     },
     uploadEmoji: async function(image: string, name: string, guildId: string) {
       try {
