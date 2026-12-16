@@ -29,6 +29,7 @@ import {
   createDestination,
   SnallabotExportDestination,
   normalizeHost,
+  isSnallabotDestination,
 } from "./exporter"
 
 describe("createDestination", () => {
@@ -139,5 +140,32 @@ describe("normalizeHost", () => {
     ["garbage", "not a url"],
   ])("returns null for %s", (_label, url) => {
     expect(normalizeHost(url)).toBeNull()
+  })
+})
+
+describe("isSnallabotDestination", () => {
+  it.each([
+    "https://snallabot.me",
+    "https://www.snallabot.me/",
+    "https://SnallaBot.ME/export",
+  ])("is true for %s", (url) => {
+    expect(isSnallabotDestination(url)).toBe(true)
+  })
+
+  it.each([
+    "https://snallabot.me.evil.com",
+    "https://evil.com/?r=https://snallabot.me",
+    "https://snallabot.me@evil.com",
+    "https://snallabot.me:8443",
+    "snallabot.me",
+    "",
+  ])("is false for %s", (url) => {
+    expect(isSnallabotDestination(url)).toBe(false)
+  })
+
+  it("agrees with createDestination", () => {
+    for (const url of ["https://www.snallabot.me", "https://snallabot.me.evil.com", "not a url"]) {
+      expect(isSnallabotDestination(url)).toBe(createDestination(url) === SnallabotExportDestination)
+    }
   })
 })

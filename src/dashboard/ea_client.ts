@@ -4,7 +4,7 @@ import { constants, randomBytes, createHash, randomUUID } from "crypto"
 import { Buffer } from "buffer"
 import { TeamExport, StandingExport, SchedulesExport, RushingExport, TeamStatsExport, PuntingExport, ReceivingExport, DefensiveExport, KickingExport, PassingExport, RosterExport } from "../export/madden_league_types"
 import db from "../db/firebase"
-import { createDestination } from "../export/exporter";
+import { createDestination, isSnallabotDestination } from "../export/exporter";
 import { DEPLOYMENT_URL, QUEUE_CONCURRENCY } from "../config";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { exportCounter } from "../debug/metrics";
@@ -770,7 +770,7 @@ async function handleExportTask(task: ExportJobTask): Promise<void> {
       teamData = { roster: {} }
     }
     // Players are only retired when the rosters are stored in snallabot
-    if (destinations.some(d => d.rosters && d.url.includes(DEPLOYMENT_URL))) {
+    if (destinations.some(d => d.rosters && isSnallabotDestination(d.url))) {
       await sweep.retireMissingPlayers(`${leagueId}`)
     }
     task.status.rosters = rosterError ? TaskStatus.ERROR : TaskStatus.FINISHED
