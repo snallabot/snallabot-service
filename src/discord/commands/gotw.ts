@@ -584,9 +584,9 @@ export default {
           ];
 
         const content = `# 🏆 Week ${week} — Game of the Week
-  ### ${awayEmoji} **${away.displayName}** (${awayRecord}) — ${awayUser}
+   ${awayEmoji} **${away.displayName}** (${awayRecord}) — ${awayUser}
   **vs**
-  ### ${homeEmoji} **${home.displayName}** (${homeRecord}) — ${homeUser}`;
+   ${homeEmoji} **${home.displayName}** (${homeRecord}) — ${homeUser}`;
 
         console.time("GOTW_MESSAGE");
 
