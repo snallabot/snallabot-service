@@ -79,6 +79,7 @@ export interface DiscordClient {
   createMessage(channel: ChannelId, content: string, allowedMentions: string[]): Promise<MessageId>,
   createComponentMessage(channel: ChannelId, body: { [key: string]: any }): Promise<MessageId>,
   editMessage(channel: ChannelId, messageId: MessageId, content: string, allowedMentions: string[]): Promise<void>,
+  editComponentMessage(channel: ChannelId, messageId: MessageId, body: { [key: string]: any }): Promise<void>,
   deleteMessage(channel: ChannelId, messageId: MessageId): Promise<void>,
   createChannel(guild_id: string, channelName: string, category: CategoryId, privateUsers?: UserId[], privateRoles?: RoleId[]): Promise<ChannelId>,
   deleteChannel(channelId: ChannelId): Promise<void>,
@@ -307,6 +308,12 @@ export function createClient(settings: DiscordSettings): DiscordClient {
         }
         throw e
       }
+    },
+    editComponentMessage: async (channel: ChannelId, messageId: MessageId, body: { [key: string]: any }): Promise<void> => {
+      await sendDiscordRequest(`channels/${channel.id}/messages/${messageId.id}`, {
+        method: "PATCH",
+        body
+      })
     },
     deleteMessage: async (channel: ChannelId, messageId: MessageId): Promise<void> => {
       try {

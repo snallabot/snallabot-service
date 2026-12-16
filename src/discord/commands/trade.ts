@@ -67,8 +67,7 @@ function stringOption(
 ): string | undefined {
   return (
     options.get(name) as
-    | APIApplicationCommandInteractionDataStringOption
-    | undefined
+      APIApplicationCommandInteractionDataStringOption | undefined
   )?.value;
 }
 
@@ -254,8 +253,7 @@ function submitOption(name: string, description: string, required = false) {
 export default {
   async handleCommand(command: Command, client: DiscordClient) {
     const subcommand = command.data.options?.[0] as
-      | APIApplicationCommandInteractionDataSubcommandOption
-      | undefined;
+      APIApplicationCommandInteractionDataSubcommandOption | undefined;
     if (!subcommand) throw new Error("Trade command is missing its subcommand");
     const options = optionMap(subcommand);
 
@@ -279,14 +277,12 @@ export default {
       );
       const acceptedChannelValue = (
         options.get("accepted_trades_channel") as
-        | APIApplicationCommandInteractionDataChannelOption
-        | undefined
+          APIApplicationCommandInteractionDataChannelOption | undefined
       )?.value;
 
       const declinedChannelValue = (
         options.get("declined_trades_channel") as
-        | APIApplicationCommandInteractionDataChannelOption
-        | undefined
+          APIApplicationCommandInteractionDataChannelOption | undefined
       )?.value;
 
       const channel: ChannelId = {
@@ -512,8 +508,7 @@ export default {
 
   async choices(command: Autocomplete) {
     const subcommand = command.data.options?.[0] as
-      | APIApplicationCommandInteractionDataSubcommandOption
-      | undefined;
+      APIApplicationCommandInteractionDataSubcommandOption | undefined;
     if (!subcommand || subcommand.name !== "submit") return [];
     const focused = subcommand.options?.find(
       (option) => "focused" in option && option.focused,
