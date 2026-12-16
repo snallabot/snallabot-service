@@ -120,11 +120,11 @@ function details(selection: GotwSelection, filter: VoteFilter, requestedPage: nu
 const refreshes = new Map<string, Promise<void>>();
 function queueRefresh(guildId: string, refresh: () => Promise<void>) {
   const previous = refreshes.get(guildId) || Promise.resolve();
-  const next = previous.catch(() => {}).then(refresh);
+  const next = previous.catch(() => { }).then(refresh);
   refreshes.set(guildId, next);
   void next.finally(() => {
     if (refreshes.get(guildId) === next) refreshes.delete(guildId);
-  }).catch(() => {});
+  }).catch(() => { });
   return next;
 }
 
@@ -408,32 +408,43 @@ export default {
 ### ${SnallabotTeamEmojis[away.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${away.displayName}** (${awayRecord}) — ${awayUser}
 **vs**
 ### ${SnallabotTeamEmojis[home.abbrName.toUpperCase() as keyof typeof SnallabotTeamEmojis]} **${home.displayName}** (${homeRecord}) — ${homeUser}`;
-  
-    const message = await client.createMessage(channel, content, ["users"]);
-    const selection: GotwSelection = {
-      channel, message, seasonIndex: season, week, scheduleId,
-      announcementContent: content, awayName: away.displayName, homeName: home.displayName,
-      awayTeamId: away.teamId, homeTeamId: home.teamId,
-      awayEmojiId, homeEmojiId, votes: {},
-    };
-    await LeagueSettingsDB.setGotwSelection(interaction.guild_id, selection);
-    await client.editComponentMessage(channel, message, {
-      content: announcement(selection), components: voteDropdown(message.id),
-      allowed_mentions: { parse: [] },
-    });
+
     try {
-      await react(client, channel, message, away.abbrName);
-      await react(client, channel, message, home.abbrName);
-    } catch (error) {
-      console.error("GOTW posted but reactions could not be added", error);
+      const message = await client.createMessage(channel, content, ["users"]);
+      const selection: GotwSelection = {
+        channel, message, seasonIndex: season, week, scheduleId,
+        announcementContent: content, awayName: away.displayName, homeName: home.displayName,
+        awayTeamId: away.teamId, homeTeamId: home.teamId,
+        awayEmojiId, homeEmojiId, votes: {},
+      };
+      await LeagueSettingsDB.setGotwSelection(interaction.guild_id, selection);
+      await client.editComponentMessage(channel, message, {
+        content: announcement(selection), components: voteDropdown(message.id),
+        allowed_mentions: { parse: [] },
+      });
+      try {
+        await react(client, channel, message, away.abbrName);
+        await react(client, channel, message, home.abbrName);
+      } catch (error) {
+        console.error("GOTW posted but reactions could not be added", error);
+      }
+      return {
+        type: InteractionResponseType.UpdateMessage,
+        data: {
+          content: `🏆 GOTW selected and posted in <#${channel.id}>: **${away.displayName} @ ${home.displayName}**.`,
+          components: [],
+          allowed_mentions: { parse: ["users"] },
+        },
+      }
     }
-    return {
-      type: InteractionResponseType.UpdateMessage,
-      data: {
-        content: `🏆 GOTW selected and posted in <#${channel.id}>: **${away.displayName} @ ${home.displayName}**.`,
-        components: [],
-        allowed_mentions: { parse: ["users"] },
-      },
-    };
+    catch (e) {
+      return {
+        type: InteractionResponseType.UpdateMessage,
+        data: {
+          content: `Error in posting GOTW: ${e}`,
+          components: [],
+        },
+      }
+    }
   },
 };
