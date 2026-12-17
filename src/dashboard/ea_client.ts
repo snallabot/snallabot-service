@@ -4,14 +4,13 @@ import { constants, randomBytes, createHash, randomUUID } from "crypto"
 import { Buffer } from "buffer"
 import { TeamExport, StandingExport, SchedulesExport, RushingExport, TeamStatsExport, PuntingExport, ReceivingExport, DefensiveExport, KickingExport, PassingExport, RosterExport } from "../export/madden_league_types"
 import db from "../db/firebase"
-import { createDestination, isSnallabotDestination } from "../export/exporter";
+import { createDestination } from "../export/exporter";
 import { DEPLOYMENT_URL, QUEUE_CONCURRENCY } from "../config";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { exportCounter } from "../debug/metrics";
 import fastq, { queueAsPromised } from "fastq"
 import NodeCache from "node-cache";
 import { SnallabotError } from "../errors";
-import { RosterSweep } from "../db/retired_players";
 import { sleep } from "../sleep";
 
 
@@ -735,27 +734,20 @@ async function handleExportTask(task: ExportJobTask): Promise<void> {
       })
     }
   }
-  
-  let rosterError: unknown = undefined
   if (destinations.some(e => e.rosters)) {
     task.status.rosters = TaskStatus.STARTED
     let teamRequests = [] as Promise<any>[]
     let teamData: TeamData = { roster: {} }
     const teamList = leagueInfo.teamIdInfoList
-    const sweep = new RosterSweep()
-    
-    const fetchRoster = (teamId: number, request: Promise<RosterExport>) => request.then(roster => {
-      teamData.roster[teamId === 0 ? "freeagents" : `${teamId}`] = roster
-      sweep.add(teamId, roster)
-    }).catch(e => {
-      console.warn(`League ${leagueId}: could not get roster for team ${teamId}, ${e}`)
-      rosterError = rosterError ?? e
-    })
-    teamRequests.push(fetchRoster(0, client.getFreeAgents(leagueId)))
+    teamRequests.push(client.getFreeAgents(leagueId).then(freeAgents => teamData.roster["freeagents"] = freeAgents))
     const batchSize = 1;
     for (let idx = 0; idx < teamList.length; idx++) {
       const team = teamList[idx];
-      teamRequests.push(fetchRoster(team.teamId, client.getTeamRoster(leagueId, team.teamId, idx)))
+      teamRequests.push(
+        client.getTeamRoster(leagueId, team.teamId, idx).then(roster =>
+          teamData.roster[`${team.teamId}`] = roster
+        )
+      )
       if ((idx + 1) % batchSize == 0) {
         await Promise.all(teamRequests)
         await exportTeamData(teamData, contextualExports, `${leagueId}`, client.getSystemConsole())
@@ -769,11 +761,7 @@ async function handleExportTask(task: ExportJobTask): Promise<void> {
       teamRequests = []
       teamData = { roster: {} }
     }
-    // Players are only retired when the rosters are stored in snallabot
-    if (destinations.some(d => d.rosters && isSnallabotDestination(d.url))) {
-      await sweep.retireMissingPlayers(`${leagueId}`)
-    }
-    task.status.rosters = rosterError ? TaskStatus.ERROR : TaskStatus.FINISHED
+    task.status.rosters = TaskStatus.FINISHED
   }
   if (destinations.some(e => e.extraData)) {
     const {
@@ -783,9 +771,6 @@ async function handleExportTask(task: ExportJobTask): Promise<void> {
     } = allLeagues.filter(l => l.leagueId === leagueId)[0]
     const extraData = { ...leagueInfo, leagueName, numMembers, calendarYear }
     await exportExtraData(extraData, contextualExports, `${leagueId}`, client.getSystemConsole())
-  }
-  if (rosterError) {
-    throw rosterError
   }
 }
 
