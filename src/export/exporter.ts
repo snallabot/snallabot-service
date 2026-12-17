@@ -225,12 +225,8 @@ export function normalizeHost(url: string): string | null {
 
 const DEPLOYMENT_HOST = normalizeHost(DEPLOYMENT_URL)
 
-export function isSnallabotDestination(url: string): boolean {
-  return DEPLOYMENT_HOST !== null && normalizeHost(url) === DEPLOYMENT_HOST
-}
-
 export function createDestination(url: string) {
-  if (isSnallabotDestination(url)) {
+  if (DEPLOYMENT_HOST !== null && normalizeHost(url) === DEPLOYMENT_HOST) {
     return SnallabotExportDestination
   } else {
     return MaddenUrlDestination(url)
