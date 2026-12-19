@@ -9,7 +9,7 @@ import { LeagueLogos } from "../db/view"
 import EventDB from "../db/events_db"
 import { ConfirmedSimV2, SimResult } from "../db/events"
 import { SnallabotError } from "../errors"
-import { discordOutgoingRequestsCounter } from "../debug/metrics"
+import { discordCurrentRateLimit, discordCurrentRateRemaining, discordGlobalRateLimitCounter, discordOutgoingRequestsCounter, discordRequestErrorsCounter } from "../debug/metrics"
 import type { TeamList } from "../db/teams"
 
 export enum CommandMode {
@@ -25,7 +25,7 @@ export enum SnallabotDevEmojis {
   HIDDEN = "<:snallabot_hidden_dev:1363761182682517565>",
 }
 
-export type DiscordError = { message: string, code: number, retry_after?: number, errors?: { [key: string]: { _errors: { code: string, message: string }[] } } }
+export type DiscordError = { message: string, code: number, retry_after?: number, global?: boolean, errors?: { [key: string]: { _errors: { code: string, message: string }[] } } }
 
 // https://discord.com/developers/docs/topics/opcodes-and-status-codes
 export class DiscordRequestError extends Error {
@@ -104,6 +104,21 @@ function getRandomInt(max: number) {
   return Math.floor(Math.random() * max);
 }
 type DiscordSettings = { publicKey: string, botToken: string, appId: string, clientSecret?: string }
+
+function captureRateLimits(res: Response) {
+  const headers = res.headers
+  const limit = headers.get("X-RateLimit-Limit")
+  const remaining = headers.get("X-RateLimit-Remaining")
+  const bucket = headers.get("X-RateLimit-Bucket")
+  if (limit && remaining && bucket) {
+    discordCurrentRateLimit.set({ bucket: bucket }, Number(limit))
+    discordCurrentRateRemaining.set({ bucket: bucket }, Number(remaining))
+  }
+}
+
+const RATE_LIMIT_STATUS_CODE = 429
+
+
 export function createClient(settings: DiscordSettings): DiscordClient {
   async function sendDiscordRequest(endpoint: string, options: { [key: string]: any }, maxTries: number = 10) {
     // append endpoint to root API URL
@@ -119,22 +134,27 @@ export function createClient(settings: DiscordSettings): DiscordClient {
         },
         ...options
       })
+
+      captureRateLimits(res)
+
       if (!res.ok) {
+        discordRequestErrorsCounter.inc({ statusCode: res.status })
         const stringData = await res.text()
         let data: DiscordError = { message: "Snallabot Error, could not send to discord", code: 1 }
         try {
           data = JSON.parse(stringData) as DiscordError
         } catch (e) {
-          console.error(stringData)
           throw new Error(`Discord not responding snallabot. This is a fatal error. Please wait patiently`)
         }
-        if (data.retry_after) {
-          const retryTime = data.retry_after
+        if (res.status === RATE_LIMIT_STATUS_CODE) {
+          const retryTime = data.retry_after!
+          const global = data.global || false
+          if (global) {
+            discordGlobalRateLimitCounter.inc()
+          }
           const jitter = getRandomInt(20)
-          // exponential backoff with max time of 1 minute
-          const waitTime = Math.min(retryTime * 1000 * Math.pow(2, tries) + jitter, 60000)
+          const waitTime = retryTime * 1000 + jitter
           tries = tries + 1
-
           await new Promise((r) => setTimeout(r, waitTime))
         } else {
           throw new DiscordRequestError(data)
