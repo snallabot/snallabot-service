@@ -111,8 +111,8 @@ function captureRateLimits(res: Response) {
   const remaining = headers.get("X-RateLimit-Remaining")
   const bucket = headers.get("X-RateLimit-Bucket")
   if (limit && remaining && bucket) {
-    discordCurrentRateLimit.set({ bucket: bucket }, limit)
-    discordCurrentRateRemaining.set({ bucket: bucket }, remaining)
+    discordCurrentRateLimit.set({ bucket: bucket }, Number(limit))
+    discordCurrentRateRemaining.set({ bucket: bucket }, Number(remaining))
   }
 }
 
