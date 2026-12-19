@@ -111,8 +111,8 @@ function captureRateLimits(res: Response) {
   const remaining = headers.get("X-RateLimit-Remaining")
   const bucket = headers.get("X-RateLimit-Bucket")
   if (limit && remaining && bucket) {
-    discordCurrentRateLimit.set(limit, { bucket: bucket })
-    discordCurrentRateRemaining.set(remaining, { bucket: bucket })
+    discordCurrentRateLimit.set({ bucket: bucket }, limit)
+    discordCurrentRateRemaining.set({ bucket: bucket }, remaining)
   }
 }
 
@@ -149,13 +149,13 @@ export function createClient(settings: DiscordSettings): DiscordClient {
         if (res.status === RATE_LIMIT_STATUS_CODE) {
           const retryTime = data.retry_after!
           const global = data.global || false
+          if (global) {
+            discordGlobalRateLimitCounter.inc()
+          }
           const jitter = getRandomInt(20)
           const waitTime = retryTime * 1000 + jitter
           tries = tries + 1
           await new Promise((r) => setTimeout(r, waitTime))
-        }
-        if (data.retry_after) {
-
         } else {
           throw new DiscordRequestError(data)
         }
@@ -189,10 +189,6 @@ export function createClient(settings: DiscordSettings): DiscordClient {
         }
         if (data.retry_after) {
           const retryTime = data.retry_after
-          const global = data.global || false
-          if (global) {
-            discordGlobalRateLimitCounter.inc()
-          }
           const jitter = getRandomInt(20)
           // exponential backoff with max time of 1 minute
           const waitTime = Math.min(retryTime * 1000 * Math.pow(2, tries) + jitter, 60000)
