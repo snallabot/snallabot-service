@@ -1,6 +1,6 @@
 
 import { RouterContext } from "@koa/router"
-import { APIApplicationCommandAutocompleteInteraction, APIChatInputApplicationCommandGuildInteraction, APIInteraction, APIMessageComponentInteraction, InteractionType } from "discord-api-types/v10"
+import { APIApplicationCommandAutocompleteInteraction, APIChatInputApplicationCommandGuildInteraction, APIInteraction, InteractionType } from "discord-api-types/v10"
 import { Next, ParameterizedContext } from "koa"
 
 const client = require('prom-client')
@@ -130,6 +130,42 @@ export const discordOutgoingRequestsCounter = new client.Counter(
     help: "number of outgoing requests to discord",
     labelNames: [],
     registers: [register]
+  }
+)
+
+export const discordRequestErrorsCounter = new client.Counter(
+  {
+    name: "discord_request_errors_total",
+    help: "number of request errors from Discord",
+    labelNames: ["statusCode"],
+    registers: [register]
+  }
+)
+
+export const discordGlobalRateLimitCounter = new client.Counter(
+  {
+    name: "discord_global_rate_limit_hit_total",
+    help: "number of requests that hit the global rate limit",
+    labelNames: [],
+    registers: [register]
+  }
+)
+
+export const discordCurrentRateLimit = new client.Gauge(
+  {
+    name: "discord_rate_limit",
+    help: "the current limit of discord rate limit bucket",
+    registers: [register],
+    labelNames: ["bucket"],
+  }
+)
+
+export const discordCurrentRateRemaining = new client.Gauge(
+  {
+    name: "discord_rate_remaining",
+    help: "the current remaining reqs of discord rate limit bucket",
+    registers: [register],
+    labelNames: ["bucket"],
   }
 )
 
