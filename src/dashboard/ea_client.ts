@@ -58,6 +58,16 @@ type MessageAuth = { authData: string, authCode: string, authType: number }
 export type BlazeRequest = { commandName: string, componentId: number, commandId: number, requestPayload: Record<string, any>, componentName: string }
 type BlazeErrorResponse = { error: { errorname: string, component: number, errorcode: number, errordf: { commandSeverity: string, errorString: string } } }
 
+function isBlazeError(value: unknown): value is BlazeErrorResponse {
+  if (typeof value !== 'object' || value === null || !('error' in value)) {
+    return false;
+  }
+  const { error } = value as { error: unknown };
+  return typeof error === 'object' && error !== null && 'errorcode' in error;
+}
+
+const HIGH_LOAD_ERROR_CODE = 1073807360
+const USER_PERMS = 67606
 
 export class BlazeError extends Error {
   error: BlazeErrorResponse
@@ -65,6 +75,22 @@ export class BlazeError extends Error {
     super(JSON.stringify(error))
     this.name = "BlazeError"
     this.error = error
+  }
+
+  isTimeout() {
+    return this.error.error.errorname === "ERR_TIMEOUT"
+  }
+
+  isUnderHighLoad() {
+    return this.error.error.errorcode === HIGH_LOAD_ERROR_CODE
+  }
+
+  didMemberLeaveLeague() {
+    return this.error.error.errorcode === USER_PERMS && this.error.error.errordf.errorString === "You are not a member of this league."
+  }
+
+  isLeagueDeleted() {
+    return this.error.error.errorcode === USER_PERMS && this.error.error.errordf.errorString === "The requested league has been deleted."
   }
 }
 
@@ -222,21 +248,7 @@ async function sendBlazeRequest<T>(token: TokenInformation, session: SessionInfo
   }
 }
 
-interface EAErrorResponse {
-  error: {
-    component: number;
-    errorcode: number;
-    errorname: string;
-    errortdf: {
-      commandSeverity: string;
-      errorString: string;
-    };
-  };
-}
-
-const HIGH_LOAD_ERROR_CODE = 1073807360
-
-async function getExportData<T>(
+async function getExportData<T extends Record<string, unknown>>(
   token: TokenInformation,
   session: SessionInformation,
   exportType: LeagueData,
@@ -255,41 +267,35 @@ async function getExportData<T>(
       }
     );
 
-    let parsed: unknown;
+    let parsed: T | BlazeErrorResponse;
     try {
       const text = await res1.text();
       const replacedText = text.replaceAll(/[\u0000-\u001F\u007F-\u009F]/g, "");
-      parsed = JSON.parse(replacedText);
+      parsed = JSON.parse(replacedText) as T | BlazeErrorResponse;
     } catch (e) {
       throw new EAAccountError(`Could not fetch league data, error: ${e}`, "No Guidance");
     }
-
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "error" in parsed &&
-      typeof (parsed as any).error === "object" &&
-      (parsed as any).error?.errorname === "ERR_TIMEOUT"
-    ) {
-      if (attempt < retries - 1) {
-        const delay = baseDelayMs * 2 ** attempt;
-        await sleep(delay)
-        continue;
+    if (isBlazeError(parsed)) {
+      const error = new BlazeError(parsed)
+      if (error.isTimeout()) {
+        if (attempt < retries - 1) {
+          const delay = baseDelayMs * 2 ** attempt;
+          await sleep(delay)
+          continue;
+        }
+        throw new EAAccountError(`EA request timed out after ${retries} attempts`, "Be patient, this may resolve on its own");
+      } else if (error.isUnderHighLoad()) {
+        if (attempt < retries - 1) {
+          const delay = baseDelayMs * 2 ** attempt;
+          await sleep(delay)
+          continue;
+        }
+        throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, "Since the last title update, EA has been having issues with exporting. Snallabot tried to get your league data, but only partially succeeded. If you see anything not up to date, try again in 5-10 minutes. You can keep trying with breaks in between.");
+      } else if (error.didMemberLeaveLeague()) {
+        throw new EAAccountError(`Failed to data from EA`, "The person who setup this league is no longer a member on Madden. Setup the dashboard again via /dashboard ");
+      } else {
+        throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, `Be patient, this may resolve on its own`)
       }
-      throw new EAAccountError(`EA request timed out after ${retries} attempts`, "Be patient, this may resolve on its own");
-    }
-    if (
-      (parsed as any).error && (parsed as any).error?.errorcode === HIGH_LOAD_ERROR_CODE
-    ) {
-      if (attempt < retries - 1) {
-        const delay = baseDelayMs * 2 ** attempt;
-        await sleep(delay)
-        continue;
-      }
-      throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, "Since the last title update, EA has been having issues with exporting. Snallabot tried to get your league data, but only partially succeeded. If you see anything not up to date, try again in 5-10 minutes. You can keep trying with breaks in between.");
-    }
-    if ((parsed as any).error) {
-      throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, `Be patient, this may resolve on its own`)
     }
     return parsed as T
   }

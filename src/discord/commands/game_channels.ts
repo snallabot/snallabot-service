@@ -49,7 +49,7 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
       weekSchedule = (await MaddenClient.getLatestWeekSchedule(leagueId, week)).sort((g, g2) => g.scheduleId - g2.scheduleId)
     } catch (e) {
       await client.editOriginalInteraction(token, {
-        content: `Creating Game Channels (WAIT UNTIL DONE):
+        content: `Creating Game Channels:
 - ${exportEmoji} Export Added to Queue
 - ${SnallabotCommandReactions.LOADING} Creating Channels, automatically retrieving the week for you! PLEASE WAIT, THIS CAN TAKE TIME...
 - ${SnallabotCommandReactions.WAITING} Creating Notification Messages
@@ -66,7 +66,7 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
           const position = getPositionInQueue(specificTask.id)
           if (position >= 0) {
             await client.editOriginalInteraction(token, {
-              content: `Creating Game Channels (WAIT UNTIL DONE):
+              content: `Creating Game Channels:
 - ${exportEmoji} Export Added to Queue
 - ${SnallabotCommandReactions.WAITING} Retrieving week - Export in Queue - Position: ${position + 1} of ${getQueueSize()}
 - ${SnallabotCommandReactions.WAITING} Creating Notification Messages
@@ -90,7 +90,8 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
         }
       }, 5000)
       try {
-        await specificWaitUntilDone
+        // wait until export is done, but surpress the error. This way if the export partially fails it does not prevent game channels from being made
+        await specificWaitUntilDone.catch(_ => { })
         clearInterval(specificPollInterval)
         weekSchedule = (await MaddenClient.getLatestWeekSchedule(leagueId, week)).sort((g, g2) => g.scheduleId - g2.scheduleId)
       } catch (e) {
