@@ -10,18 +10,16 @@ import {
   RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 import type { Command, MessageComponentInteraction } from "../commands_handler";
-import { createMessageResponse, deferMessageInvisible, DiscordClient } from "../discord_utils";
+import { createMessageResponse, deferMessageInvisible, DiscordClient, SnallabotCommandReactions } from "../discord_utils";
 import LeagueSettingsDB, { DiscordIdType, MessageId } from "../settings_db";
 import ActiveCheckDB, { ActiveCheck } from "../utill/active-check-db";
-
 const DEFAULT_INTERVAL = 12;
-const DEFAULT_MESSAGE = "Are you still playing this season? Select **I'm Active** on the check to confirm.";
-const MAX_MESSAGE_LENGTH = 1000; // Leave room for 32 mentions and the reminder link.
+const DEFAULT_MESSAGE = "Are you active? Select **Active** on the check to confirm.";
+const MAX_MESSAGE_LENGTH = 1000;
 const privateReply = (content: string) =>
   createMessageResponse(content, { flags: MessageFlags.Ephemeral, allowed_mentions: { parse: [] } });
 
-// A post or several simultaneous check-ins can take longer than Discord's
-// three-second interaction deadline.
+// * A post or several simultaneous check ins can take longer 
 function deferredReply(client: DiscordClient, token: string, result: Promise<string>, failure: string) {
   void result.catch(error => {
     console.error(failure, error);
@@ -75,7 +73,7 @@ export const activeCheckConfigHandler = {
     const custom = option("message");
     if (channel?.type !== ApplicationCommandOptionType.Channel ||
         role?.type !== ApplicationCommandOptionType.Role || role.value === guild_id) {
-      return privateReply("Choose a text channel and a commissioner role other than @everyone.");
+      return privateReply("Choose a text channel and a commissioner role");
     }
     const notifyInterval = interval?.type === ApplicationCommandOptionType.Integer ? interval.value : DEFAULT_INTERVAL;
     if (!Number.isInteger(notifyInterval) || notifyInterval < 1) {
@@ -132,7 +130,7 @@ async function startActiveCheck(guildId: string, client: DiscordClient) {
       components: [{
         type: ComponentType.ActionRow,
         components: [
-          { type: ComponentType.Button, style: ButtonStyle.Success, custom_id: "active_check_in", label: "I'm Active" },
+          { type: ComponentType.Button, style: ButtonStyle.Success, custom_id: "active_check_in", label: `${SnallabotCommandReactions.FINISHED} Active` },
           { type: ComponentType.Button, style: ButtonStyle.Danger, custom_id: "active_check_end", label: "End Active Check" },
         ],
       }],

@@ -47,7 +47,7 @@ export type ActiveCheckConfiguration = {
   channel: ChannelId;
   commissionerRole: RoleId;
   message: string;
-  notifyInterval: number; // hours
+  notifyInterval: number; // * hours
 }
 
 export type GotwVote = { teamId: number; reactedAt: number };

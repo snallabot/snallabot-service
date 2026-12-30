@@ -1,7 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import db from "../../db/firebase";
 import type { ChannelId, MessageId } from "../settings_db";
-
 const activeChecks = db.collection("active_checks");
 const HOUR = 60 * 60 * 1000;
 
@@ -16,8 +15,7 @@ export type ActiveCheck = {
 };
 
 const ActiveCheckDB = {
-  // Reserve one post per guild before pinging anyone. A crashed sender must not
-  // prevent the league from starting another check indefinitely.
+  // Reserve one post per guild before pinging anyone.
   async reserve(guildId: string, deletedMessageId?: string) {
     const ref = activeChecks.doc(guildId);
     return db.runTransaction(async transaction => {
@@ -78,7 +76,7 @@ const ActiveCheckDB = {
     return snapshot.docs.map(doc => ({ guildId: doc.id, check: doc.data() as ActiveCheck }));
   },
 
-  // Re-read after the pinger's query so overlapping runs can't both send a
+  // * Re-read after the pinger's query so overlapping runs can't both send a
   // reminder, and include any check-ins that happened while the job was queued.
   async claimReminder(guildId: string, messageId: string) {
     const ref = activeChecks.doc(guildId);
