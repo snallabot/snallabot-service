@@ -52,6 +52,17 @@ curl -X POST localhost:3000/discord/webhook/commandsHandler  -H "Content-Type: a
 
 The guild id is a Discord server id. This is faster than global. The commandNames can scope which commands you want to install. Anytime you change the options of a command you have to install to update them again. Global commands can take up to 20 minutes to show up in Discord. 
 
+### Active checks
+
+Register `active_check_config` and `active_check` with the command installer above. The bot needs permission to view the chosen text channel, send messages, and read message history.
+
+1. Assign members with `/teams assign`.
+2. Run `/active_check_config channel:#league commissioner_role:@Commissioner`. Discord grants access to this command to members with Manage Server by default. Set `notify_interval` in whole hours and `message` to customize the announcement and reminders. Omitting these options restores the 12-hour interval and default message.
+3. Run `/active_check`. Each assigned member gets one mention and can select **I'm Active** to check in privately. Each server can have one open check. The roster, announcement, channel, and interval are set when the check starts.
+4. A member of the configured commissioner role can select **End Active Check** to replace the post with the results and stop reminders.
+
+Schedule `npm run pinger` after building the service. Each run sends any due reminders to members who still need to check in, with a link to the original message. For example, running the pinger every 10 minutes keeps delivery within about 10 minutes of the configured interval.
+
 ### Other Components
 
 There are 3 other runnable components in Snallabot: EA token refresher, youtube notifier, twitch notifier
