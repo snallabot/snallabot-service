@@ -1,6 +1,6 @@
-import db from "../db/firebase";
-import { DevTrait } from "../export/madden_league_types";
-import { MessageId } from "./settings_db";
+import db from "../../db/firebase";
+import { DevTrait } from "../../export/madden_league_types";
+import { MessageId } from "../settings_db";
 
 export type TradeAsset =
   | {

@@ -23,12 +23,13 @@ import playerConfigurationHandler from "./commands/player_configuration"
 import statsHandler from "./commands/stats"
 import tradeHandler from "./commands/trade"
 import gotwHandler from "./commands/gotw"
+import activeCheckHandler, { activeCheckConfigHandler } from "./commands/active_check"
 import { APIMessageComponentInteractionData } from "discord-api-types/v9"
 import { discordCommandsCounter } from "../debug/metrics"
 
 export type Command = { command_name: string, token: string, guild_id: string, data: APIChatInputApplicationCommandInteractionData, member: APIInteractionGuildMember }
 export type Autocomplete = { command_name: string, guild_id: string, data: APIAutocompleteApplicationCommandInteractionData }
-export type MessageComponentInteraction = { custom_id: string, token: string, data: APIMessageComponentInteractionData, guild_id: string, member: APIInteractionGuildMember }
+export type MessageComponentInteraction = { custom_id: string, message_id: string, token: string, data: APIMessageComponentInteractionData, guild_id: string, member: APIInteractionGuildMember }
 export interface CommandHandler {
   handleCommand(command: Command, client: DiscordClient): Promise<any>
   commandDefinition(): RESTPostAPIApplicationCommandsJSONBody
@@ -62,6 +63,8 @@ const SlashCommands: CommandsHandler = {
   "sims": simsHandler,
   "stats": statsHandler,
   "trade": tradeHandler,
+  "active_check": activeCheckHandler,
+  "active_check_config": activeCheckConfigHandler,
   "gotw": gotwHandler
 }
 
@@ -145,6 +148,8 @@ const AutocompleteCommands: AutocompleteHandlers = {
 }
 
 const MessageComponents: MessageComponentHandlers = {
+  "active_check_in": activeCheckHandler,
+  "active_check_end": activeCheckHandler,
   "player_card": playerHandler,
   "week_selector": schedulesHandler,
   "season_selector": schedulesHandler,

@@ -43,6 +43,12 @@ export type TradeConfiguration = {
   acceptedChannel?: ChannelId;
   declinedChannel?: ChannelId;
 };
+export type ActiveCheckConfiguration = {
+  channel: ChannelId;
+  commissionerRole: RoleId;
+  message: string;
+  notifyInterval: number; // * hours
+}
 
 export type GotwVote = { teamId: number; reactedAt: number };
 export type GotwSelection = {
@@ -73,7 +79,8 @@ export type LeagueSettings = {
     madden_league?: MaddenLeagueConfiguration,
     player?: PlayerConfiguration,
     trade?: TradeConfiguration,
-    gotw?: GotwConfiguration
+    gotw?: GotwConfiguration,
+    activeCheck?: ActiveCheckConfiguration,
   },
   guildId: string
 }
@@ -107,6 +114,7 @@ interface LeagueSettingsDB {
   configureGotw(guildId: string, channel: ChannelId): Promise<void>,
   setGotwSelection(guildId: string, selection: GotwSelection): Promise<void>,
   recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean): Promise<boolean>
+  configureActiveCheck(guildId: string, activeCheckConfiguration: ActiveCheckConfiguration): Promise<void>
 }
 
 export function createWeekKey(season: number, week: number) {
@@ -283,7 +291,10 @@ const LeagueSettingsDB: LeagueSettingsDB = {
     return snapshot.docs.map(doc => ({ guildId: doc.id, ...doc.data() }) as LeagueSettings)
   },
   async deleteLeagueSetting(guildId: string): Promise<void> {
-    await db.collection('league_settings').doc(guildId).delete()
+    const batch = db.batch()
+    batch.delete(db.collection('league_settings').doc(guildId))
+    batch.delete(db.collection('active_checks').doc(guildId))
+    await batch.commit()
   },
   async configurePlayer(guildId: string, configuration: PlayerConfiguration) {
     await db.collection('league_settings').doc(guildId).set({
@@ -297,6 +308,12 @@ const LeagueSettingsDB: LeagueSettingsDB = {
       commands: { gotw: { channel } },
     }, { merge: true });
   },
+  async configureActiveCheck(guildId: string, configuration: ActiveCheckConfiguration) {
+    await db.collection("league_settings").doc(guildId).set({
+      commands: { activeCheck: configuration }
+    }, { mergeFields: ["commands.activeCheck"] })
+  },
+
   async setGotwSelection(guildId: string, selection: GotwSelection) {
     await db.collection("league_settings").doc(guildId).set({
       commands: { gotw: { current: selection } },

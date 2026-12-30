@@ -2,6 +2,8 @@ import { channelsCheckedCount, notifierCheckLastRun, notifierLeaguesCheckedCount
 import { createProdClient } from "./discord_utils"
 import createNotifier from "./notifier"
 import LeagueSettingsDB, { DiscordIdType } from "./settings_db"
+import ActiveCheckDB from "./utill/active-check-db"
+import { sendActiveCheckReminder } from "./commands/active_check"
 
 const prodClient = createProdClient()
 const CONCURRENCY = 10 // tune based on Discord rate limits
@@ -70,12 +72,24 @@ async function updateEachLeagueNotifier() {
     }
   }
 
+  const gameChannelCount = jobs.length
+  const reminders = await ActiveCheckDB.dueReminders()
+  for (const { guildId, check } of reminders) {
+    jobs.push(async () => {
+      try {
+        await sendActiveCheckReminder(guildId, check, prodClient)
+      } catch (error) {
+        console.error(`Could not send active check reminder for ${guildId}`, error)
+      }
+    })
+  }
+
   console.log(`[updateEachLeagueNotifier] starting ${jobs.length} jobs with concurrency ${CONCURRENCY}`)
   await runWithConcurrency(jobs, CONCURRENCY)
   console.log(`[updateEachLeagueNotifier] done`)
 
   notifierLeaguesCheckedCount.set(leaguesChecked)
-  channelsCheckedCount.set(jobs.length)
+  channelsCheckedCount.set(gameChannelCount)
   notifierCheckLastRun.set(Math.floor(Date.now() / 1000))
   await pushMetrics('pinger')
 }
