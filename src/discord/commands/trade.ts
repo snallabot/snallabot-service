@@ -19,7 +19,7 @@ import TradeDB, {
   TradeStatus,
   TradeSubmission,
   TradeVote,
-} from "../trade_db";
+} from "../utill/trade_db";
 import MaddenDB from "../../db/madden_db";
 import { MADDEN_SEASON, Player } from "../../export/madden_league_types";
 import { discordLeagueView } from "../../db/view";

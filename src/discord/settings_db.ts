@@ -43,6 +43,11 @@ export type TradeConfiguration = {
   acceptedChannel?: ChannelId;
   declinedChannel?: ChannelId;
 };
+export type ActiveCheckConfiguration = {
+  channel: ChannelId;
+  message?: string;
+  notifyInterval?: number;
+}
 
 export type GotwVote = { teamId: number; reactedAt: number };
 export type GotwSelection = {
@@ -73,7 +78,8 @@ export type LeagueSettings = {
     madden_league?: MaddenLeagueConfiguration,
     player?: PlayerConfiguration,
     trade?: TradeConfiguration,
-    gotw?: GotwConfiguration
+    gotw?: GotwConfiguration,
+    activeCheck?: ActiveCheckConfiguration,
   },
   guildId: string
 }
@@ -107,6 +113,7 @@ interface LeagueSettingsDB {
   configureGotw(guildId: string, channel: ChannelId): Promise<void>,
   setGotwSelection(guildId: string, selection: GotwSelection): Promise<void>,
   recordGotwReaction(guildId: string, messageId: string, userId: string, teamId: number, added: boolean): Promise<boolean>
+  configureActiveCheck(guildId: string, activeCheckConfiguration: ActiveCheckConfiguration): Promise<void>
 }
 
 export function createWeekKey(season: number, week: number) {
@@ -297,6 +304,12 @@ const LeagueSettingsDB: LeagueSettingsDB = {
       commands: { gotw: { channel } },
     }, { merge: true });
   },
+  async configureActiveCheck(guildId: string, activeCheckConfiguration: ActiveCheckConfiguration ){
+    await db.collection("league_settings").doc(guildId).set({
+      commands: {activeCheck: {activeCheckConfiguration}}
+    }, {merge: true})
+  },
+
   async setGotwSelection(guildId: string, selection: GotwSelection) {
     await db.collection("league_settings").doc(guildId).set({
       commands: { gotw: { current: selection } },
