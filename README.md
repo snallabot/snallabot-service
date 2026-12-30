@@ -52,7 +52,6 @@ curl -X POST localhost:3000/discord/webhook/commandsHandler  -H "Content-Type: a
 
 The guild id is a Discord server id. This is faster than global. The commandNames can scope which commands you want to install. Anytime you change the options of a command you have to install to update them again. Global commands can take up to 20 minutes to show up in Discord. 
 
-
 ### Other Components
 
 There are 3 other runnable components in Snallabot: EA token refresher, youtube notifier, twitch notifier
