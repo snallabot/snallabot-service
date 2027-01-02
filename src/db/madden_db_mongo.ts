@@ -590,7 +590,7 @@ const MaddenDB: MaddenDB = {
   // `weekIndex` here; flag if this was intentionally something else.
   getTeamStatsForGame: async function(leagueId: string, teamId: string, week: number, seasonIndex: number) {
     const teamStats = await db.collection(MaddenEvents.MADDEN_TEAM_STAT).findOne({
-      leagueId, weekIndex: week - 1, seasonIndex, teamId,
+      leagueId, weekIndex: week - 1, seasonIndex, teamId, stageIndex: { $gt: 0 }
     })
     if (teamStats) {
       return teamStats as unknown as TeamStats
