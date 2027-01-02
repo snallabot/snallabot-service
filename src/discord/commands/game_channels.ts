@@ -92,11 +92,9 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
       try {
         // wait until export is done, but surpress certain errors. This way if the export partially fails it does not prevent game channels from being made
         await specificWaitUntilDone.catch(e => {
-          if (e instanceof EAExportError) {
-            const blazeError = e.blazeError
-            if (!blazeError.isUnderHighLoad()) {
-              throw e
-            }
+          if (e instanceof EAExportError && e.blazeError.isUnderHighLoad()) {
+            // partial success, maybe we got the week we needed
+            return
           }
           throw e
         })

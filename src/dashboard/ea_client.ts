@@ -303,7 +303,7 @@ async function getExportData<T extends Record<string, unknown>>(
         }
         throw new EAExportError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, error, "Since the last title update, EA has been having issues with exporting. Snallabot tried to get your league data, but only partially succeeded. If you see anything not up to date, try again in 5-10 minutes. You can keep trying with breaks in between.");
       } else if (error.didMemberLeaveLeague()) {
-        throw new EAExportError(`Failed to data from EA`, error, "The person who setup this league is no longer a member on Madden. Setup the dashboard again via /dashboard ");
+        throw new EAExportError(`Failed to get data from EA`, error, "The person who setup this league is no longer a member on Madden. Setup the dashboard again via /dashboard ");
       } else {
         throw new EAExportError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, error, `Be patient, this may resolve on its own`)
       }
