@@ -17,7 +17,7 @@ async function checkLeague(leagueId: string) {
   } catch (e) {
     if (e instanceof BlazeError) {
       if (e.isLeagueDeleted()) {
-        await unlinkLeague(Number(leagueId))
+        await unlinkLeague(Number(leagueId)).catch(_ => { })
       }
     }
   }
