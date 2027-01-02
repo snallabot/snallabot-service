@@ -32,7 +32,7 @@ export type LeagueDoc = {
 // in a Promise.all. Mongo version issues a single query with $in instead —
 // same result, far fewer round trips at your scale.
 async function getStats<T extends { rosterId: number, stageIndex: number, weekIndex: number, seasonIndex: number }>(leagueId: string, rosterIds: number[], collection: string): Promise<StoredEvent<T>[]> {
-  const docs = await db.collection(collection).find({ key: leagueId, rosterId: { $in: rosterIds } }).toArray()
+  const docs = await db.collection(collection).find({ leagueId, rosterId: { $in: rosterIds } }).toArray()
   const playerStats = (docs as unknown as StoredEvent<T>[]).filter(d => d.stageIndex > 0)
   return deduplicateStats(playerStats)
 }
@@ -172,7 +172,7 @@ class CacheableSeasonView extends CachedUpdatingView<SeasonIndex> {
   }
   update(event: { [key: string]: any[] }, currentView: SeasonIndex): SeasonIndex {
     if (event[MaddenEvents.MADDEN_SCHEDULE]) {
-      const updatedGames = event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]
+      const updatedGames = (event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]).filter(e => e.stageIndex === 1)
       currentView.currentSeasonIndex = Math.max(currentView.currentSeasonIndex, Math.max(...updatedGames.map(g => g.seasonIndex)))
     }
     return currentView
@@ -590,7 +590,7 @@ const MaddenDB: MaddenDB = {
   // `weekIndex` here; flag if this was intentionally something else.
   getTeamStatsForGame: async function(leagueId: string, teamId: string, week: number, seasonIndex: number) {
     const teamStats = await db.collection(MaddenEvents.MADDEN_TEAM_STAT).findOne({
-      leagueId, weekIndex: week - 1, seasonIndex, teamId, stageIndex: { $gt: 0 }
+      leagueId, weekIndex: week - 1, seasonIndex, teamId: Number(teamId), stageIndex: { $gt: 0 }
     })
     if (teamStats) {
       return teamStats as unknown as TeamStats
@@ -661,7 +661,7 @@ const MaddenDB: MaddenDB = {
 
   getStatsForWeek: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, week?: number, season?: number): Promise<{ seasonIndex: number, weekIndex: number, stats: T[] }> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     let weekToQuery: number;
     if (week) {
       weekToQuery = week - 1
@@ -679,9 +679,14 @@ const MaddenDB: MaddenDB = {
 
   getStatsForSeason: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     const statDocs = await db.collection(statType).find({ leagueId, seasonIndex: seasonToQuery, stageIndex: 1 }).toArray()
     return await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer, (id) => playerListIndex.createView(id))
+  },
+  getLatestSeason: async function(leagueId: string) {
+    const seasonIndex = await seasonView.createView(leagueId)
+    const maxSeason = seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    return maxSeason
   }
 }
 

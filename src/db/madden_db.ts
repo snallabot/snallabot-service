@@ -138,7 +138,8 @@ export interface MaddenDB {
   getStatsForGame(leagueId: string, season: number, week: number, scheduleId: number): Promise<GameStats>,
   getTeamSchedule(leagueId: string, season?: number): Promise<MaddenGame[]>,
   getStatsForWeek<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, week?: number, season?: number): Promise<{ seasonIndex: number, weekIndex: number, stats: T[] }>,
-  getStatsForSeason<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]>
+  getStatsForSeason<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]>,
+  getLatestSeason(leagueId: string): Promise<number>
 }
 
 function convertDate(firebaseObject: any) {
@@ -470,7 +471,7 @@ class CacheableSeasonView extends CachedUpdatingView<SeasonIndex> {
   }
   update(event: { [key: string]: any[] }, currentView: SeasonIndex): SeasonIndex {
     if (event[MaddenEvents.MADDEN_SCHEDULE]) {
-      const updatedGames = event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]
+      const updatedGames = (event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]).filter(e => e.stageIndex === 1)
       currentView.currentSeasonIndex = Math.max(currentView.currentSeasonIndex, Math.max(...updatedGames.map(g => g.seasonIndex)))
     }
     return currentView
@@ -1003,7 +1004,7 @@ const MaddenDB: MaddenDB = {
   },
   getStatsForWeek: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, week?: number, season?: number): Promise<{ seasonIndex: number, weekIndex: number, stats: T[] }> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     let weekToQuery;
     if (week) {
       weekToQuery = week - 1
@@ -1041,13 +1042,18 @@ const MaddenDB: MaddenDB = {
   },
   getStatsForSeason: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     const statDocs = await db.collection("madden_data26").doc(leagueId).collection(statType)
       .where("seasonIndex", "==", seasonToQuery)
       .where("stageIndex", "==", 1)
       .get()
     const stats = statDocs.docs.map(d => convertDate(d.data()) as StoredEvent<T>)
     return await deduplicatePlayerStats(leagueId, stats, this.getPlayer, (id) => playerListIndex.createView(id))
+  },
+  getLatestSeason: async function(leagueId: string) {
+    const seasonIndex = await seasonView.createView(leagueId)
+    const maxSeason = seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    return maxSeason
   }
 }
 

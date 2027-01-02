@@ -67,7 +67,7 @@ function stringOption(
 ): string | undefined {
   return (
     options.get(name) as
-      APIApplicationCommandInteractionDataStringOption | undefined
+    APIApplicationCommandInteractionDataStringOption | undefined
   )?.value;
 }
 
@@ -277,12 +277,12 @@ export default {
       );
       const acceptedChannelValue = (
         options.get("accepted_trades_channel") as
-          APIApplicationCommandInteractionDataChannelOption | undefined
+        APIApplicationCommandInteractionDataChannelOption | undefined
       )?.value;
 
       const declinedChannelValue = (
         options.get("declined_trades_channel") as
-          APIApplicationCommandInteractionDataChannelOption | undefined
+        APIApplicationCommandInteractionDataChannelOption | undefined
       )?.value;
 
       const channel: ChannelId = {
@@ -570,7 +570,9 @@ export default {
             : round === 3
               ? "3rd"
               : `${round}th`;
-      return [MADDEN_SEASON, MADDEN_SEASON + 1, MADDEN_SEASON + 2]
+      const latestSeason = await MaddenDB.getLatestSeason(view.leagueId)
+      const base = MADDEN_SEASON + 1 + latestSeason
+      return [base, base + 1, base + 2]
         .flatMap((year) =>
           Array.from(
             { length: 7 },
