@@ -17,7 +17,9 @@ async function checkLeague(leagueId: string) {
   } catch (e) {
     if (e instanceof BlazeError) {
       if (e.isLeagueDeleted()) {
+        console.log(`unlinking deleted league ${leagueId}`)
         await unlinkLeague(Number(leagueId)).catch(_ => { })
+        return
       }
     }
     throw e
