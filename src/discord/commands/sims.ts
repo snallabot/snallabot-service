@@ -14,6 +14,7 @@ enum SortOrder {
 }
 export type SeasonSelection = { si: number, p?: number, so?: SortOrder }
 const USERS_PER_PAGE = 10
+const CUM_SIMS = -10
 
 async function showSeasonSims(token: string, client: DiscordClient, league: string, requestedSeason?: number, paginatedIndex?: number, sortOrder: SortOrder = SortOrder.BY_TOTAL) {
   try {
@@ -31,13 +32,19 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
       })
       return
     }
-
-    // Get available seasons and determine current season
+    let seasonSims = []
+    let currentSeason = 0
     const seasons = [...new Set(allSims.map(ws => ws.seasonIndex))].sort((a, b) => a - b)
-    const currentSeason = requestedSeason ?? Math.max(...seasons)
+    if (requestedSeason === CUM_SIMS) {
+      seasonSims = allSims
+      currentSeason = CUM_SIMS
+    } else {
 
-    // Filter sims for the selected season
-    const seasonSims = allSims.filter(sim => sim.seasonIndex === currentSeason)
+      currentSeason = requestedSeason ?? Math.max(...seasons)
+
+      // Filter sims for the selected season
+      seasonSims = allSims.filter(sim => sim.seasonIndex === currentSeason)
+    }
 
     // Group sims by user and categorize by result type
     const userStatsMap = new Map<string, { forceWins: number, forceLosses: number, fairSims: number, total: number }>()
@@ -86,7 +93,12 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
     }
 
     // Build the message
-    let message = `# Season ${currentSeason + MADDEN_SEASON} Sims\n`
+    let message = ""
+    if (currentSeason === CUM_SIMS) {
+      message = `# All Sims \n`
+    } else {
+      message = `# Season ${currentSeason + MADDEN_SEASON} Sims\n`
+    }
 
     if (userStatsMap.size === 0) {
       message += "No sims found for this season."
@@ -146,7 +158,7 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
     const seasonOptions = seasons.map(s => ({
       label: `Season ${s + MADDEN_SEASON}`,
       value: JSON.stringify({ si: s, p: 0 } as SeasonSelection)
-    }))
+    })).concat([{ label: `All Sims`, value: JSON.stringify({ si: CUM_SIMS, p: 0 } as SeasonSelection) }])
     const paginationButtons = []
     if (userStatsMap.size > USERS_PER_PAGE) {
       const startIndex = paginatedIndex || 0
