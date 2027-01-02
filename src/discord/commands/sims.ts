@@ -101,7 +101,7 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
     }
 
     if (userStatsMap.size === 0) {
-      message += "No sims found for this season."
+      message += "No sims"
     } else {
       // Sort users by total sims (descending)
       const sortedUsers = Array.from(userStatsMap.entries())
@@ -140,7 +140,7 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
       // Add summary stats
       const totalForceWins = Array.from(userStatsMap.values()).reduce((sum, stats) => sum + stats.forceWins, 0)
       const totalForceLosses = Array.from(userStatsMap.values()).reduce((sum, stats) => sum + stats.forceLosses, 0)
-      const totalFairSims = Array.from(userStatsMap.values()).reduce((sum, stats) => sum + stats.fairSims, 0)
+      const totalFairSims = Array.from(userStatsMap.values()).reduce((sum, stats) => sum + stats.fairSims, 0) / 2
 
       message += `\n**Season Summary:**\n`
 
@@ -173,7 +173,9 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
             label: "Back",
             custom_id: JSON.stringify({
               si: currentSeason,
-              p: Math.max(startIndex - USERS_PER_PAGE, 0)
+              p: Math.max(startIndex - USERS_PER_PAGE, 0),
+              so: sortOrder,
+              n: 0
             }),
             disabled: startIndex === 0
           },
@@ -183,7 +185,9 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
             label: "Next",
             custom_id: JSON.stringify({
               si: currentSeason,
-              p: Math.min(startIndex + USERS_PER_PAGE, totalUsers)
+              p: Math.min(startIndex + USERS_PER_PAGE, totalUsers),
+              so: sortOrder,
+              n: 1
             }),
             disabled: startIndex + USERS_PER_PAGE >= totalUsers
           }
@@ -247,7 +251,7 @@ async function showSeasonSims(token: string, client: DiscordClient, league: stri
             {
               type: ComponentType.StringSelect,
               custom_id: "sims_season_selector",
-              placeholder: `Season ${currentSeason + MADDEN_SEASON}`,
+              placeholder: currentSeason === CUM_SIMS ? `All Sims` : `Season ${currentSeason + MADDEN_SEASON}`,
               options: seasonOptions
             }
           ]
