@@ -1042,7 +1042,7 @@ const MaddenDB: MaddenDB = {
   },
   getStatsForSeason: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     const statDocs = await db.collection("madden_data26").doc(leagueId).collection(statType)
       .where("seasonIndex", "==", seasonToQuery)
       .where("stageIndex", "==", 1)
