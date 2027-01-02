@@ -138,7 +138,8 @@ export interface MaddenDB {
   getStatsForGame(leagueId: string, season: number, week: number, scheduleId: number): Promise<GameStats>,
   getTeamSchedule(leagueId: string, season?: number): Promise<MaddenGame[]>,
   getStatsForWeek<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, week?: number, season?: number): Promise<{ seasonIndex: number, weekIndex: number, stats: T[] }>,
-  getStatsForSeason<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]>
+  getStatsForSeason<T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, season?: number): Promise<T[]>,
+  getLatestSeason(leagueId: string): Promise<number>
 }
 
 function convertDate(firebaseObject: any) {
@@ -1048,6 +1049,11 @@ const MaddenDB: MaddenDB = {
       .get()
     const stats = statDocs.docs.map(d => convertDate(d.data()) as StoredEvent<T>)
     return await deduplicatePlayerStats(leagueId, stats, this.getPlayer, (id) => playerListIndex.createView(id))
+  },
+  getLatestSeason: async function(leagueId: string) {
+    const seasonIndex = await seasonView.createView(leagueId)
+    const maxSeason = seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    return maxSeason
   }
 }
 

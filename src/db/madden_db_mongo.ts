@@ -682,6 +682,11 @@ const MaddenDB: MaddenDB = {
     const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
     const statDocs = await db.collection(statType).find({ leagueId, seasonIndex: seasonToQuery, stageIndex: 1 }).toArray()
     return await deduplicatePlayerStats(leagueId, statDocs as unknown as StoredEvent<T>[], this.getPlayer, (id) => playerListIndex.createView(id))
+  },
+  getLatestSeason: async function(leagueId: string) {
+    const seasonIndex = await seasonView.createView(leagueId)
+    const maxSeason = seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    return maxSeason
   }
 }
 
