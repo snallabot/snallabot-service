@@ -471,7 +471,7 @@ class CacheableSeasonView extends CachedUpdatingView<SeasonIndex> {
   }
   update(event: { [key: string]: any[] }, currentView: SeasonIndex): SeasonIndex {
     if (event[MaddenEvents.MADDEN_SCHEDULE]) {
-      const updatedGames = event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]
+      const updatedGames = (event[MaddenEvents.MADDEN_SCHEDULE] as SnallabotEvent<MaddenGame>[]).filter(e => e.stageIndex === 1)
       currentView.currentSeasonIndex = Math.max(currentView.currentSeasonIndex, Math.max(...updatedGames.map(g => g.seasonIndex)))
     }
     return currentView
@@ -1004,7 +1004,7 @@ const MaddenDB: MaddenDB = {
   },
   getStatsForWeek: async function <T extends PlayerStatTypes>(leagueId: string, statType: PlayerStatEvents, week?: number, season?: number): Promise<{ seasonIndex: number, weekIndex: number, stats: T[] }> {
     const seasonIndex = await seasonView.createView(leagueId)
-    const seasonToQuery = season ? season : seasonIndex ? seasonIndex.currentSeasonIndex : 0
+    const seasonToQuery = season ?? seasonIndex?.currentSeasonIndex ?? 0
     let weekToQuery;
     if (week) {
       weekToQuery = week - 1
