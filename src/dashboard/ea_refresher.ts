@@ -1,5 +1,5 @@
 import db from "../db/firebase"
-import { storedTokenClient } from "./ea_client"
+import { BlazeError, storedTokenClient, unlinkLeague } from "./ea_client"
 import { leaguesCheckedCount, leaguesErroredCount, leagueCheckCycleDuration, pushMetrics, leagueCheckLastCompleted } from "../debug/metrics_push"
 
 
@@ -11,8 +11,16 @@ async function getLatestLeagues(): Promise<string[]> {
 
 async function checkLeague(leagueId: string) {
   console.log(`Checking league ${leagueId}`)
-  const client = await storedTokenClient(Number(leagueId))
-  await client.getLeagueInfo(Number(leagueId))
+  try {
+    const client = await storedTokenClient(Number(leagueId))
+    await client.getLeagueInfo(Number(leagueId))
+  } catch (e) {
+    if (e instanceof BlazeError) {
+      if (e.isLeagueDeleted()) {
+        await unlinkLeague(Number(leagueId))
+      }
+    }
+  }
 }
 
 function sleep(ms: number) {

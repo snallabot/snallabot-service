@@ -6,7 +6,7 @@ import MaddenClient from "../../db/madden_db"
 import { formatRecord } from "../../export/madden_league_types"
 import createLogger from "../logging"
 import createNotifier from "../notifier"
-import { ExportContext, Stage, exporterForLeague, getPositionInQueue, getQueueSize } from "../../dashboard/ea_client"
+import { EAExportError, ExportContext, Stage, exporterForLeague, getPositionInQueue, getQueueSize } from "../../dashboard/ea_client"
 import { leagueLogosView } from "../../db/view"
 
 async function react(client: DiscordClient, channel: ChannelId, message: MessageId, reaction: SnallabotReactions) {
@@ -76,7 +76,7 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
             })
           } else {
             await client.editOriginalInteraction(token, {
-              content: `Creating Game Channels (WAIT UNTIL DONE):
+              content: `Creating Game Channels:
 - ${exportEmoji} Export Added to Queue
 - ${SnallabotCommandReactions.LOADING} Retrieving week - Export Processing
 - ${SnallabotCommandReactions.WAITING} Creating Notification Messages
@@ -90,8 +90,15 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
         }
       }, 5000)
       try {
-        // wait until export is done, but surpress the error. This way if the export partially fails it does not prevent game channels from being made
-        await specificWaitUntilDone.catch(_ => { })
+        // wait until export is done, but surpress certain errors. This way if the export partially fails it does not prevent game channels from being made
+        await specificWaitUntilDone.catch(e => {
+          if (e instanceof EAExportError) {
+            const blazeError = e.blazeError
+            if (!blazeError.isUnderHighLoad()) {
+              throw e
+            }
+          }
+        })
         clearInterval(specificPollInterval)
         weekSchedule = (await MaddenClient.getLatestWeekSchedule(leagueId, week)).sort((g, g2) => g.scheduleId - g2.scheduleId)
       } catch (e) {

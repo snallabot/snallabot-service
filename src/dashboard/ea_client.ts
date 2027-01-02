@@ -103,6 +103,17 @@ export class EAAccountError extends SnallabotError {
   }
 }
 
+export class EAExportError extends SnallabotError {
+  troubleshoot: string
+  blazeError: BlazeError
+
+  constructor(message: string, blazeError: BlazeError, troubleshoot: string) {
+    super(new Error(message), troubleshoot)
+    this.troubleshoot = troubleshoot
+    this.blazeError = blazeError
+  }
+}
+
 
 
 // EA is on legaacy SSL, node by default rejects these requests. Have to turn off manually
@@ -283,18 +294,18 @@ async function getExportData<T extends Record<string, unknown>>(
           await sleep(delay)
           continue;
         }
-        throw new EAAccountError(`EA request timed out after ${retries} attempts`, "Be patient, this may resolve on its own");
+        throw new EAExportError(`EA request timed out after ${retries} attempts`, error, "Be patient, this may resolve on its own");
       } else if (error.isUnderHighLoad()) {
         if (attempt < retries - 1) {
           const delay = baseDelayMs * 2 ** attempt;
           await sleep(delay)
           continue;
         }
-        throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, "Since the last title update, EA has been having issues with exporting. Snallabot tried to get your league data, but only partially succeeded. If you see anything not up to date, try again in 5-10 minutes. You can keep trying with breaks in between.");
+        throw new EAExportError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, error, "Since the last title update, EA has been having issues with exporting. Snallabot tried to get your league data, but only partially succeeded. If you see anything not up to date, try again in 5-10 minutes. You can keep trying with breaks in between.");
       } else if (error.didMemberLeaveLeague()) {
-        throw new EAAccountError(`Failed to data from EA`, "The person who setup this league is no longer a member on Madden. Setup the dashboard again via /dashboard ");
+        throw new EAExportError(`Failed to data from EA`, error, "The person who setup this league is no longer a member on Madden. Setup the dashboard again via /dashboard ");
       } else {
-        throw new EAAccountError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, `Be patient, this may resolve on its own`)
+        throw new EAExportError(`Failed to get data from EA, response ${JSON.stringify(parsed)}`, error, `Be patient, this may resolve on its own`)
       }
     }
     return parsed as T
