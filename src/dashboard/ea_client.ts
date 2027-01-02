@@ -56,7 +56,7 @@ export type TokenInformation = { accessToken: string, refreshToken: string, expi
 export type SessionInformation = { blazeId: number, sessionKey: string, requestId: number }
 type MessageAuth = { authData: string, authCode: string, authType: number }
 export type BlazeRequest = { commandName: string, componentId: number, commandId: number, requestPayload: Record<string, any>, componentName: string }
-type BlazeErrorResponse = { error: { errorname: string, component: number, errorcode: number, errordf: { commandSeverity: string, errorString: string } } }
+type BlazeErrorResponse = { error: { errorname: string, component: number, errorcode: number, errortdf: { commandSeverity: string, errorString: string } } }
 
 function isBlazeError(value: unknown): value is BlazeErrorResponse {
   if (typeof value !== 'object' || value === null || !('error' in value)) {
@@ -86,11 +86,11 @@ export class BlazeError extends Error {
   }
 
   didMemberLeaveLeague() {
-    return this.error.error.errorcode === USER_PERMS && this.error.error.errordf.errorString === "You are not a member of this league."
+    return this.error.error.errorcode === USER_PERMS && this.error.error.errortdf.errorString === "You are not a member of this league."
   }
 
   isLeagueDeleted() {
-    return this.error.error.errorcode === USER_PERMS && this.error.error.errordf.errorString === "The requested league has been deleted."
+    return this.error.error.errorcode === USER_PERMS && this.error.error.errortdf.errorString === "The requested league has been deleted."
   }
 }
 

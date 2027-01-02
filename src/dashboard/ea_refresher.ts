@@ -20,6 +20,7 @@ async function checkLeague(leagueId: string) {
         await unlinkLeague(Number(leagueId)).catch(_ => { })
       }
     }
+    throw e
   }
 }
 

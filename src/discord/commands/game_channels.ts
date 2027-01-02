@@ -98,6 +98,7 @@ async function createGameChannels(client: DiscordClient, token: string, guild_id
               throw e
             }
           }
+          throw e
         })
         clearInterval(specificPollInterval)
         weekSchedule = (await MaddenClient.getLatestWeekSchedule(leagueId, week)).sort((g, g2) => g.scheduleId - g2.scheduleId)
